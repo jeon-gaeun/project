@@ -374,6 +374,9 @@ router.post('/:id/accept/:commentId', requireAuth, (req, res) => {
   if (!comment) {
     return res.status(404).json({ error: '해당 게시글의 댓글이 아닙니다.' });
   }
+  if (comment.user_id === req.user.id) {
+    return res.status(400).json({ error: '자기 자신의 댓글은 답변으로 채택할 수 없습니다.' });
+  }
 
   db.prepare(`
     UPDATE posts SET is_resolved = 1, accepted_comment_id = ?
@@ -391,6 +394,28 @@ router.post('/:id/accept/:commentId', requireAuth, (req, res) => {
   }
 
   res.json({ ok: true, accepted_comment_id: commentId, is_resolved: 1 });
+});
+
+// Q&A 답변 채택 취소
+router.delete('/:id/accept', requireAuth, (req, res) => {
+  const postId = Number(req.params.id);
+  const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
+  if (!post) {
+    return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
+  }
+  if (post.board_type !== 'qna') {
+    return res.status(400).json({ error: 'Q&A 게시글만 채택을 취소할 수 있습니다.' });
+  }
+  if (post.user_id !== req.user.id) {
+    return res.status(403).json({ error: '질문 작성자만 채택을 취소할 수 있습니다.' });
+  }
+
+  db.prepare(`
+    UPDATE posts SET is_resolved = 0, accepted_comment_id = NULL
+    WHERE id = ?
+  `).run(postId);
+
+  res.json({ ok: true, accepted_comment_id: null, is_resolved: 0 });
 });
 
 module.exports = router;

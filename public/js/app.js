@@ -169,6 +169,34 @@ function setupSocket() {
       loadChatRooms(document.getElementById('chat-room-search')?.value || '');
     }
   });
+
+  socket.on('chat:message_deleted', ({ roomId, messageId }) => {
+    if (window.location.pathname === '/chat' && Number(state.activeRoomId) === Number(roomId)) {
+      const el = document.getElementById(`chat-msg-${messageId}`);
+      if (el) el.remove();
+    }
+    if (window.location.pathname === '/chat') {
+      loadChatRooms(document.getElementById('chat-room-search')?.value || '');
+    }
+  });
+
+  socket.on('chat:room_deleted', ({ roomId }) => {
+    delete state.unreadRooms[roomId];
+    if (Number(state.activeRoomId) === Number(roomId)) {
+      state.activeRoomId = null;
+      showToast('채팅방이 방장에 의해 삭제되었습니다.');
+      if (window.location.pathname === '/chat') {
+        updateChatMobileView();
+        const chatMain = document.getElementById('chat-main');
+        if (chatMain) {
+          chatMain.innerHTML = '<div class="flex-1 flex items-center justify-center text-slate-400 text-sm">삭제된 채팅방입니다.</div>';
+        }
+      }
+    }
+    if (window.location.pathname === '/chat') {
+      loadChatRooms(document.getElementById('chat-room-search')?.value || '');
+    }
+  });
 }
 
 function renderHeader() {
@@ -379,8 +407,11 @@ async function renderHome(app) {
                   <span class="text-[11px] font-semibold text-indigo-600">${escapeHtml(p.category_name || '기타')}</span>
                   <h3 class="font-bold text-sm truncate mt-0.5">${escapeHtml(p.title)}</h3>
                   <div class="flex justify-between items-center mt-2 text-xs text-slate-400">
-                    <span>${escapeHtml(p.author_nickname)}</span>
-                    <span>❤️ ${p.like_count} · 💬 ${p.comment_count}</span>
+                    <span class="inline-flex items-center gap-1.5 min-w-0">
+                      ${renderAvatar(p.author_avatar_url, p.author_nickname, 'w-5 h-5 text-[10px]')}
+                      <span class="truncate">${escapeHtml(p.author_nickname)}</span>
+                    </span>
+                    <span class="shrink-0">❤️ ${p.like_count} · 💬 ${p.comment_count}</span>
                   </div>
                 </div>
               </a>`
@@ -559,8 +590,11 @@ async function renderPostsList(app) {
             <h3 class="font-bold text-base truncate">${escapeHtml(p.title)}</h3>
             <p class="text-xs text-slate-500 mt-1 line-clamp-2">${escapeHtml(p.content)}</p>
             <div class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
-              <span>${escapeHtml(p.author_nickname)}</span>
-              <span>❤️ ${p.like_count} · 💬 ${p.comment_count}</span>
+              <span class="inline-flex items-center gap-1.5 min-w-0">
+                ${renderAvatar(p.author_avatar_url, p.author_nickname, 'w-5 h-5 text-[10px]')}
+                <span class="truncate">${escapeHtml(p.author_nickname)}</span>
+              </span>
+              <span class="shrink-0">❤️ ${p.like_count} · 💬 ${p.comment_count}</span>
             </div>
           </a>
         </div>`;
@@ -587,7 +621,10 @@ async function renderPostsList(app) {
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mt-2">
             <div class="flex items-center gap-3">
-              <span class="font-medium text-slate-700">${escapeHtml(p.author_nickname)}</span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                ${renderAvatar(p.author_avatar_url, p.author_nickname, 'w-5 h-5 text-[10px]')}
+                <span>${escapeHtml(p.author_nickname)}</span>
+              </span>
               <span>${formatDate(p.created_at)}</span>
             </div>
             <div class="flex items-center gap-3">
@@ -822,7 +859,7 @@ async function renderPostDetail(app, postId) {
 function renderCommentItem(c, replies, post, isPostAuthor) {
   const isAccepted = post.accepted_comment_id === c.id;
   const canDelete = state.user && (state.user.id === c.user_id || state.user.role === 'admin');
-  const canAccept = post.board_type === 'qna' && isPostAuthor && !c.parent_id;
+  const canAccept = post.board_type === 'qna' && isPostAuthor && !c.parent_id && state.user && Number(c.user_id) !== Number(state.user.id);
 
   return `
     <div class="rounded-xl p-4 border ${isAccepted ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-100 bg-slate-50/50'}">
@@ -839,6 +876,11 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
           ${
             canAccept && !isAccepted
               ? `<button type="button" onclick="acceptAnswer(${post.id}, ${c.id})" class="px-2 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700">답변 채택</button>`
+              : ''
+          }
+          ${
+            isAccepted && isPostAuthor
+              ? `<button type="button" onclick="unacceptAnswer(${post.id})" class="px-2 py-1 rounded border border-slate-300 text-slate-600 font-semibold hover:bg-slate-100">채택 취소</button>`
               : ''
           }
           ${
@@ -866,7 +908,7 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
             </div>
             <div id="comment-edit-box-${c.id}" class="hidden mt-2">
               <div class="flex gap-2">
-                <input type="text" id="comment-edit-input-${c.id}" value="${escapeHtml(c.content)}" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" />
+                <input type="text" id="comment-edit-input-${c.id}" value="${escapeHtml(c.content)}" onkeydown="if(event.key==='Enter'){event.preventDefault();submitCommentEdit(${c.id}, ${post.id});}" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" />
                 <button type="button" onclick="submitCommentEdit(${c.id}, ${post.id})" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">저장</button>
                 <button type="button" onclick="toggleCommentEdit(${c.id})" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">취소</button>
               </div>
@@ -876,7 +918,7 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
 
       <div id="reply-box-${c.id}" class="hidden mt-3">
         <div class="flex gap-2">
-          <input type="text" id="reply-input-${c.id}" placeholder="답글을 입력하세요..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" />
+          <input type="text" id="reply-input-${c.id}" placeholder="답글을 입력하세요..." onkeydown="if(event.key==='Enter'){event.preventDefault();submitReply(${post.id}, ${c.id});}" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" />
           <button type="button" onclick="submitReply(${post.id}, ${c.id})" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">등록</button>
         </div>
       </div>
@@ -918,7 +960,7 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
                           </div>
                           <div id="comment-edit-box-${r.id}" class="hidden mt-2">
                             <div class="flex gap-2">
-                              <input type="text" id="comment-edit-input-${r.id}" value="${escapeHtml(r.content)}" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" />
+                              <input type="text" id="comment-edit-input-${r.id}" value="${escapeHtml(r.content)}" onkeydown="if(event.key==='Enter'){event.preventDefault();submitCommentEdit(${r.id}, ${post.id});}" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" />
                               <button type="button" onclick="submitCommentEdit(${r.id}, ${post.id})" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold">저장</button>
                               <button type="button" onclick="toggleCommentEdit(${r.id})" class="px-2 py-1 rounded-lg border border-slate-300 text-[11px]">취소</button>
                             </div>
@@ -1034,6 +1076,17 @@ window.acceptAnswer = async function (postId, commentId) {
   }
 };
 
+window.unacceptAnswer = async function (postId) {
+  if (!confirm('답변 채택을 취소하시겠습니까?')) return;
+  try {
+    await api(`/api/posts/${postId}/accept`, { method: 'DELETE' });
+    showToast('답변 채택이 취소되었습니다.');
+    renderPostDetail(document.getElementById('app'), postId);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
 // ==================== 실시간 채팅 ====================
 
 async function renderChatPage(app) {
@@ -1049,7 +1102,7 @@ async function renderChatPage(app) {
   app.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-12rem)] min-h-[540px]">
       <!-- 좌측 채팅방 목록 -->
-      <aside class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <aside id="chat-sidebar" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 flex flex-col overflow-hidden ${state.activeRoomId ? 'hidden lg:flex' : 'flex'}">
         <div class="p-4 border-b border-slate-200 flex items-center justify-between">
           <h2 class="font-bold text-base">💬 채팅방</h2>
           <button type="button" onclick="openCreateRoomModal()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">+ 단체방 만들기</button>
@@ -1065,7 +1118,7 @@ async function renderChatPage(app) {
       </aside>
 
       <!-- 우측 채팅창 -->
-      <section class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <section id="chat-main-wrap" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 flex-col overflow-hidden ${state.activeRoomId ? 'flex' : 'hidden lg:flex'}">
         <div id="chat-main" class="flex-1 flex flex-col h-full">
           <div class="flex-1 flex items-center justify-center text-slate-400 text-sm">좌측에서 채팅방을 선택하거나 새 단체방을 만들어보세요.</div>
         </div>
@@ -1194,14 +1247,61 @@ window.joinGroupRoom = async function (roomId) {
   }
 };
 
+function updateChatMobileView() {
+  const sidebar = document.getElementById('chat-sidebar');
+  const mainWrap = document.getElementById('chat-main-wrap');
+  if (!sidebar || !mainWrap) return;
+  if (state.activeRoomId) {
+    sidebar.classList.add('hidden', 'lg:flex');
+    sidebar.classList.remove('flex');
+    mainWrap.classList.remove('hidden');
+    mainWrap.classList.add('flex');
+  } else {
+    sidebar.classList.remove('hidden');
+    sidebar.classList.add('flex');
+    mainWrap.classList.add('hidden', 'lg:flex');
+    mainWrap.classList.remove('flex');
+  }
+}
+
+window.backToChatList = function () {
+  state.activeRoomId = null;
+  updateChatMobileView();
+  loadChatRooms(document.getElementById('chat-room-search')?.value || '');
+};
+
 window.leaveGroupRoom = async function (roomId) {
   if (!confirm('채팅방에서 퇴장하시겠습니까?')) return;
   try {
     await api(`/api/chat/rooms/${roomId}/leave`, { method: 'POST' });
     if (state.socket) state.socket.emit('chat:leave', { roomId });
     state.activeRoomId = null;
+    updateChatMobileView();
     document.getElementById('chat-main').innerHTML = '<div class="flex-1 flex items-center justify-center text-slate-400 text-sm">채팅방에서 퇴장했습니다.</div>';
     loadChatRooms();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
+window.deleteGroupRoom = async function (roomId) {
+  if (!confirm('정말 이 단체 채팅방을 삭제하시겠습니까? 모든 대화 내용이 사라집니다.')) return;
+  try {
+    await api(`/api/chat/rooms/${roomId}`, { method: 'DELETE' });
+    state.activeRoomId = null;
+    updateChatMobileView();
+    document.getElementById('chat-main').innerHTML = '<div class="flex-1 flex items-center justify-center text-slate-400 text-sm">채팅방이 삭제되었습니다.</div>';
+    showToast('채팅방이 삭제되었습니다.');
+    loadChatRooms();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
+window.deleteChatMessage = async function (messageId) {
+  if (!confirm('이 메시지를 삭제하시겠습니까?')) return;
+  try {
+    await api(`/api/chat/messages/${messageId}`, { method: 'DELETE' });
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1210,6 +1310,7 @@ window.leaveGroupRoom = async function (roomId) {
 window.selectChatRoom = async function (roomId) {
   state.activeRoomId = roomId;
   delete state.unreadRooms[roomId];
+  updateChatMobileView();
   loadChatRooms(document.getElementById('chat-room-search')?.value || '');
 
   try {
@@ -1219,15 +1320,21 @@ window.selectChatRoom = async function (roomId) {
     }
 
     const dmPartner = room.type === 'dm' ? members.find((m) => Number(m.id) !== Number(state.user.id)) : null;
+    const isRoomCreatorOrAdmin = room.type === 'group' && state.user && (Number(room.creator_id) === Number(state.user.id) || state.user.role === 'admin');
 
     const chatMain = document.getElementById('chat-main');
     chatMain.innerHTML = `
-      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
-        <div>
-          <h3 class="font-bold text-base">${escapeHtml(room.display_name || room.name)}</h3>
-          <p class="text-xs text-slate-500">참여자 ${members.length}명: ${members.map((m) => escapeHtml(m.nickname)).join(', ')}</p>
+      <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/70 relative">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button type="button" onclick="backToChatList()" class="lg:hidden px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 shrink-0">&larr; 목록</button>
+          <div class="min-w-0">
+            <h3 class="font-bold text-base truncate">${escapeHtml(room.display_name || room.name)}</h3>
+            <button type="button" onclick="document.getElementById('chat-members-popover').classList.toggle('hidden')" class="text-xs text-slate-500 hover:text-indigo-600 hover:underline">
+              참여자 ${members.length}명 보기 &#9662;
+            </button>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5 shrink-0">
           ${
             dmPartner
               ? `<button type="button" onclick="openReportModal('user', ${dmPartner.id})" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-rose-50 hover:text-rose-600">🚨 신고</button>
@@ -1235,10 +1342,30 @@ window.selectChatRoom = async function (roomId) {
               : ''
           }
           ${
-            room.type === 'group'
-              ? `<button type="button" onclick="leaveGroupRoom(${room.id})" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50">나가기</button>`
+            isRoomCreatorOrAdmin
+              ? `<button type="button" onclick="deleteGroupRoom(${room.id})" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">방 삭제</button>`
               : ''
           }
+          ${
+            room.type === 'group'
+              ? `<button type="button" onclick="leaveGroupRoom(${room.id})" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50">나가기</button>`
+              : ''
+          }
+        </div>
+
+        <!-- 참여자 목록 팝오버 -->
+        <div id="chat-members-popover" class="hidden absolute left-4 top-16 w-64 bg-white border border-slate-200 rounded-xl shadow-lg p-2 z-30 max-h-64 overflow-y-auto divide-y divide-slate-100">
+          ${members
+            .map((m) => {
+              const isMe = Number(m.id) === Number(state.user.id);
+              return isMe
+                ? `<div class="flex items-center gap-2 px-2 py-2 text-xs text-slate-500">${renderAvatar(m.avatar_url, m.nickname, 'w-6 h-6 text-[11px]')}<span>${escapeHtml(m.nickname)} (나)</span></div>`
+                : `<button type="button" onclick="document.getElementById('chat-members-popover').classList.add('hidden'); openUserAction(${m.id}, '${escapeHtml(m.nickname)}')" class="w-full text-left flex items-center justify-between px-2 py-2 hover:bg-slate-50 rounded-lg text-xs">
+                    <span class="inline-flex items-center gap-2 font-semibold text-slate-800">${renderAvatar(m.avatar_url, m.nickname, 'w-6 h-6 text-[11px]')}<span>${escapeHtml(m.nickname)}</span></span>
+                    <span class="text-[11px] text-indigo-600">메뉴</span>
+                  </button>`;
+            })
+            .join('')}
         </div>
       </div>
 
@@ -1273,7 +1400,9 @@ function appendChatMessage(msg, shouldScroll = true) {
   if (!box) return;
   const isMine = state.user && Number(msg.sender_id) === Number(state.user.id);
 
+  const canDelMsg = isMine || (state.user && state.user.role === 'admin');
   const div = document.createElement('div');
+  div.id = `chat-msg-${msg.id}`;
   div.className = `flex flex-col ${isMine ? 'items-end' : 'items-start'}`;
   div.innerHTML = `
     ${
@@ -1286,7 +1415,14 @@ function appendChatMessage(msg, shouldScroll = true) {
     }">
       ${escapeHtml(msg.content)}
     </div>
-    <span class="text-[10px] text-slate-400 mt-1 px-1">${formatDate(msg.created_at).slice(11)}</span>
+    <div class="flex items-center gap-1.5 mt-1 px-1">
+      <span class="text-[10px] text-slate-400">${formatDate(msg.created_at).slice(11)}</span>
+      ${
+        canDelMsg
+          ? `<button type="button" onclick="deleteChatMessage(${msg.id})" title="메시지 삭제" class="text-[10px] text-slate-400 hover:text-rose-500">삭제</button>`
+          : ''
+      }
+    </div>
   `;
   box.appendChild(div);
   if (shouldScroll) {

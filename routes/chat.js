@@ -230,4 +230,55 @@ router.get('/rooms/:id/messages', requireAuth, (req, res) => {
   res.json({ room, members, messages });
 });
 
+// 단체 채팅방 삭제 (방장 또는 관리자)
+router.delete('/rooms/:id', requireAuth, (req, res) => {
+  const roomId = Number(req.params.id);
+  const room = db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(roomId);
+  if (!room) {
+    return res.status(404).json({ error: '채팅방을 찾을 수 없습니다.' });
+  }
+  if (room.type !== 'group') {
+    return res.status(400).json({ error: '1:1 채팅방은 삭제할 수 없습니다.' });
+  }
+  if (room.creator_id !== req.user.id && req.user.role !== 'admin') {
+    return res.status(403).json({ error: '방장만 채팅방을 삭제할 수 있습니다.' });
+  }
+
+  const members = db.prepare('SELECT user_id FROM chat_members WHERE room_id = ?').all(roomId);
+  db.prepare('DELETE FROM chat_rooms WHERE id = ?').run(roomId);
+
+  const io = req.app.get('io');
+  if (io) {
+    for (const m of members) {
+      io.to(`user:${m.user_id}`).emit('chat:room_deleted', { roomId });
+    }
+  }
+
+  res.json({ ok: true });
+});
+
+// 채팅 메시지 삭제 (본인 또는 관리자)
+router.delete('/messages/:id', requireAuth, (req, res) => {
+  const msgId = Number(req.params.id);
+  const msg = db.prepare('SELECT * FROM chat_messages WHERE id = ?').get(msgId);
+  if (!msg) {
+    return res.status(404).json({ error: '메시지를 찾을 수 없습니다.' });
+  }
+  if (msg.sender_id !== req.user.id && req.user.role !== 'admin') {
+    return res.status(403).json({ error: '삭제 권한이 없습니다.' });
+  }
+
+  db.prepare('DELETE FROM chat_messages WHERE id = ?').run(msgId);
+
+  const io = req.app.get('io');
+  if (io) {
+    const members = db.prepare('SELECT user_id FROM chat_members WHERE room_id = ?').all(msg.room_id);
+    for (const m of members) {
+      io.to(`user:${m.user_id}`).emit('chat:message_deleted', { roomId: msg.room_id, messageId: msgId });
+    }
+  }
+
+  res.json({ ok: true });
+});
+
 module.exports = router;
