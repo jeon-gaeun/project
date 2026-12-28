@@ -62,6 +62,34 @@ router.post('/', requireAuth, (req, res) => {
   res.status(201).json({ comment });
 });
 
+// 댓글 수정
+router.put('/:id', requireAuth, (req, res) => {
+  const commentId = Number(req.params.id);
+  const { content } = req.body;
+  if (!content || !content.trim()) {
+    return res.status(400).json({ error: '댓글 내용을 입력해주세요.' });
+  }
+
+  const comment = db.prepare('SELECT * FROM comments WHERE id = ?').get(commentId);
+  if (!comment) {
+    return res.status(404).json({ error: '댓글을 찾을 수 없습니다.' });
+  }
+
+  if (comment.user_id !== req.user.id && req.user.role !== 'admin') {
+    return res.status(403).json({ error: '수정 권한이 없습니다.' });
+  }
+
+  db.prepare('UPDATE comments SET content = ? WHERE id = ?').run(content.trim(), commentId);
+  const updated = db.prepare(`
+    SELECT cm.*, u.nickname AS author_nickname, u.role AS author_role, u.avatar_url AS author_avatar_url
+    FROM comments cm
+    JOIN users u ON cm.user_id = u.id
+    WHERE cm.id = ?
+  `).get(commentId);
+
+  res.json({ comment: updated });
+});
+
 // 댓글 삭제
 router.delete('/:id', requireAuth, (req, res) => {
   const commentId = Number(req.params.id);

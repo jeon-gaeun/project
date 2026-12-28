@@ -70,8 +70,16 @@ router.get('/', (req, res) => {
       ? 'ORDER BY p.is_pinned DESC, like_count DESC, p.views DESC, p.id DESC'
       : 'ORDER BY p.is_pinned DESC, p.created_at DESC, p.id DESC';
 
+  const countSql = `
+    SELECT COUNT(*) AS total
+    FROM posts p
+    JOIN users u ON p.user_id = u.id
+    ${whereClause}
+  `;
+  const total = db.prepare(countSql).get(...params).total;
+
   const sql = `
-    SELECT p.*, u.nickname AS author_nickname, u.role AS author_role,
+    SELECT p.*, u.nickname AS author_nickname, u.role AS author_role, u.avatar_url AS author_avatar_url,
       c.name AS category_name,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS like_count,
       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comment_count
@@ -84,14 +92,14 @@ router.get('/', (req, res) => {
   `;
 
   const posts = db.prepare(sql).all(...params, Number(limit), Number(offset));
-  res.json({ posts });
+  res.json({ posts, total, limit: Number(limit), offset: Number(offset) });
 });
 
 // 게시글 상세 조회
 router.get('/:id', (req, res) => {
   const postId = Number(req.params.id);
   const post = db.prepare(`
-    SELECT p.*, u.nickname AS author_nickname, u.role AS author_role,
+    SELECT p.*, u.nickname AS author_nickname, u.role AS author_role, u.avatar_url AS author_avatar_url,
       c.name AS category_name,
       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS like_count,
       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comment_count
@@ -118,7 +126,7 @@ router.get('/:id', (req, res) => {
   post.views += 1;
 
   let commentsSql = `
-    SELECT cm.*, u.nickname AS author_nickname, u.role AS author_role
+    SELECT cm.*, u.nickname AS author_nickname, u.role AS author_role, u.avatar_url AS author_avatar_url
     FROM comments cm
     JOIN users u ON cm.user_id = u.id
     WHERE cm.post_id = ?
@@ -146,9 +154,9 @@ router.get('/:id', (req, res) => {
   res.json({ post, comments, isLiked, isBookmarked });
 });
 
-// 게시글 작성
+// 게시글 작성 (최대 4장 이미지 업로드 지원)
 router.post('/', requireAuth, (req, res) => {
-  upload.single('image')(req, res, (err) => {
+  upload.array('images', 4)(req, res, (err) => {
     if (err) {
       return res.status(400).json({ error: err.message });
     }
@@ -168,21 +176,85 @@ router.post('/', requireAuth, (req, res) => {
       return res.status(400).json({ error: '제목과 내용을 입력해주세요.' });
     }
 
-    if (board_type === 'gallery' && !req.file) {
-      return res.status(400).json({ error: '사진·작품 갤러리는 이미지 업로드가 필수입니다.' });
+    const uploadedUrls = (req.files || []).map((f) => `/uploads/${f.filename}`);
+
+    if (board_type === 'gallery' && uploadedUrls.length === 0) {
+      return res.status(400).json({ error: '사진·작품 갤러리는 최소 1장 이상의 이미지 업로드가 필수입니다.' });
     }
 
-    const imageUrl = req.file ? `/uploads/${req.file.filename}` : '';
+    const imageUrl = uploadedUrls[0] || '';
+    const imagesJson = JSON.stringify(uploadedUrls);
     const catId = category_id && category_id !== '' ? Number(category_id) : null;
     const pinned = board_type === 'notice' && req.user.role === 'admin' && (is_pinned === '1' || is_pinned === 1 || is_pinned === true || is_pinned === 'true') ? 1 : 0;
 
     const info = db.prepare(`
-      INSERT INTO posts (user_id, category_id, board_type, title, content, image_url, tags, is_pinned)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(req.user.id, catId, board_type, title.trim(), content.trim(), imageUrl, String(tags).trim(), pinned);
+      INSERT INTO posts (user_id, category_id, board_type, title, content, image_url, images, tags, is_pinned)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(req.user.id, catId, board_type, title.trim(), content.trim(), imageUrl, imagesJson, String(tags).trim(), pinned);
 
     const created = db.prepare('SELECT * FROM posts WHERE id = ?').get(info.lastInsertRowid);
     res.status(201).json({ post: created });
+  });
+});
+
+// 게시글 수정
+router.put('/:id', requireAuth, (req, res) => {
+  upload.array('images', 4)(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    const postId = Number(req.params.id);
+    const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
+    if (!post) {
+      return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
+    }
+
+    if (post.user_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: '수정 권한이 없습니다.' });
+    }
+
+    const { category_id, title, content, tags = '', is_pinned = 0, existing_images } = req.body;
+    if (!title || !title.trim() || !content || !content.trim()) {
+      return res.status(400).json({ error: '제목과 내용을 입력해주세요.' });
+    }
+
+    let keptImages = [];
+    if (existing_images !== undefined) {
+      try {
+        const parsed = JSON.parse(existing_images);
+        if (Array.isArray(parsed)) keptImages = parsed.filter((u) => typeof u === 'string' && u.startsWith('/uploads/'));
+      } catch (_) {}
+    } else {
+      try {
+        const parsed = JSON.parse(post.images || '[]');
+        if (Array.isArray(parsed) && parsed.length > 0) keptImages = parsed;
+        else if (post.image_url) keptImages = [post.image_url];
+      } catch (_) {
+        if (post.image_url) keptImages = [post.image_url];
+      }
+    }
+
+    const newUrls = (req.files || []).map((f) => `/uploads/${f.filename}`);
+    const finalImages = [...keptImages, ...newUrls].slice(0, 4);
+
+    if (post.board_type === 'gallery' && finalImages.length === 0) {
+      return res.status(400).json({ error: '사진·작품 갤러리는 최소 1장 이상의 이미지가 필요합니다.' });
+    }
+
+    const imageUrl = finalImages[0] || '';
+    const imagesJson = JSON.stringify(finalImages);
+    const catId = category_id && category_id !== '' ? Number(category_id) : null;
+    const pinned = post.board_type === 'notice' && req.user.role === 'admin' && (is_pinned === '1' || is_pinned === 1 || is_pinned === true || is_pinned === 'true') ? 1 : 0;
+
+    db.prepare(`
+      UPDATE posts
+      SET category_id = ?, title = ?, content = ?, image_url = ?, images = ?, tags = ?, is_pinned = ?
+      WHERE id = ?
+    `).run(catId, title.trim(), content.trim(), imageUrl, imagesJson, String(tags).trim(), pinned, postId);
+
+    const updated = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
+    res.json({ post: updated });
   });
 });
 

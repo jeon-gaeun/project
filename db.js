@@ -17,6 +17,7 @@ function initDatabase() {
       password_hash TEXT NOT NULL,
       nickname TEXT NOT NULL UNIQUE,
       favorite_hobby TEXT DEFAULT '',
+      avatar_url TEXT DEFAULT '',
       role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
       is_banned INTEGER NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -37,6 +38,7 @@ function initDatabase() {
       title TEXT NOT NULL,
       content TEXT NOT NULL,
       image_url TEXT DEFAULT '',
+      images TEXT DEFAULT '[]',
       tags TEXT DEFAULT '',
       is_pinned INTEGER NOT NULL DEFAULT 0,
       is_resolved INTEGER NOT NULL DEFAULT 0,
@@ -82,7 +84,7 @@ function initDatabase() {
     CREATE TABLE IF NOT EXISTS reports (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       reporter_id INTEGER NOT NULL,
-      target_type TEXT NOT NULL CHECK (target_type IN ('post', 'comment')),
+      target_type TEXT NOT NULL CHECK (target_type IN ('post', 'comment', 'user')),
       target_id INTEGER NOT NULL,
       reason TEXT NOT NULL,
       detail TEXT DEFAULT '',
@@ -145,6 +147,40 @@ function initDatabase() {
     );
   `);
 
+  // 기존 DB 마이그레이션 (컬럼 및 제약조건 안전 추가)
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('avatar_url')) {
+    db.exec("ALTER TABLE users ADD COLUMN avatar_url TEXT DEFAULT ''");
+  }
+
+  const postCols = db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name);
+  if (!postCols.includes('images')) {
+    db.exec("ALTER TABLE posts ADD COLUMN images TEXT DEFAULT '[]'");
+  }
+
+  const reportTable = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='reports'").get();
+  if (reportTable && reportTable.sql && !reportTable.sql.includes("'user'")) {
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE reports_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reporter_id INTEGER NOT NULL,
+          target_type TEXT NOT NULL CHECK (target_type IN ('post', 'comment', 'user')),
+          target_id INTEGER NOT NULL,
+          reason TEXT NOT NULL,
+          detail TEXT DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'resolved', 'dismissed')),
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        INSERT INTO reports_new (id, reporter_id, target_type, target_id, reason, detail, status, created_at)
+        SELECT id, reporter_id, target_type, target_id, reason, detail, status, created_at FROM reports;
+        DROP TABLE reports;
+        ALTER TABLE reports_new RENAME TO reports;
+      `);
+    })();
+  }
+
   // 기본 취미 카테고리 시드 (6개)
   const categoryCount = db.prepare('SELECT COUNT(*) AS cnt FROM categories').get().cnt;
   if (categoryCount === 0) {
@@ -186,6 +222,15 @@ function initDatabase() {
         '다양한 취미를 가진 분들이 모여 정보를 나누고 작품을 자랑하며 실시간 채팅으로 소통하는 공간입니다.\n\n서로를 존중하는 건전한 커뮤니티 문화를 함께 만들어가요!'
       );
     }
+  }
+  // 테스트용 일반 회원 계정 시드
+  const demoExists = db.prepare('SELECT id FROM users WHERE email = ?').get('demo@project.com');
+  if (!demoExists) {
+    const demoHash = bcrypt.hashSync('demo1234', 10);
+    db.prepare(`
+      INSERT INTO users (email, password_hash, nickname, favorite_hobby, role)
+      VALUES (?, ?, ?, ?, 'user')
+    `).run('demo@project.com', demoHash, '취미러', '등산/아웃도어');
   }
 }
 

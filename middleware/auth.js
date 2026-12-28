@@ -3,7 +3,7 @@ const { db } = require('../db');
 function attachUser(req, res, next) {
   if (req.session && req.session.userId) {
     const user = db.prepare(
-      'SELECT id, email, nickname, favorite_hobby, role, is_banned, created_at FROM users WHERE id = ?'
+      'SELECT id, email, nickname, favorite_hobby, avatar_url, role, is_banned, created_at FROM users WHERE id = ?'
     ).get(req.session.userId);
     if (user && !user.is_banned) {
       req.user = user;

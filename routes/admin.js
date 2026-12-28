@@ -42,6 +42,14 @@ router.get('/reports', (req, res) => {
         targetAuthorNickname = p.nickname;
         targetAuthorBanned = p.is_banned;
       }
+    } else if (r.target_type === 'user') {
+      const u = db.prepare('SELECT id, nickname, is_banned FROM users WHERE id = ?').get(r.target_id);
+      if (u) {
+        targetSummary = `[사용자] ${u.nickname}`;
+        targetAuthorId = u.id;
+        targetAuthorNickname = u.nickname;
+        targetAuthorBanned = u.is_banned;
+      }
     } else {
       const c = db.prepare(`
         SELECT cm.content, cm.user_id, u.nickname, u.is_banned
@@ -86,9 +94,11 @@ router.post('/reports/:id/action', (req, res) => {
   if (action === 'delete_target') {
     if (report.target_type === 'post') {
       db.prepare('DELETE FROM posts WHERE id = ?').run(report.target_id);
-    } else {
+    } else if (report.target_type === 'comment') {
       db.prepare('UPDATE posts SET accepted_comment_id = NULL, is_resolved = 0 WHERE accepted_comment_id = ?').run(report.target_id);
       db.prepare('DELETE FROM comments WHERE id = ?').run(report.target_id);
+    } else if (report.target_type === 'user' && report.target_id !== req.user.id) {
+      db.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').run(report.target_id);
     }
     db.prepare("UPDATE reports SET status = 'resolved' WHERE id = ?").run(reportId);
     return res.json({ ok: true });
@@ -99,6 +109,8 @@ router.post('/reports/:id/action', (req, res) => {
     if (report.target_type === 'post') {
       const p = db.prepare('SELECT user_id FROM posts WHERE id = ?').get(report.target_id);
       if (p) targetUserId = p.user_id;
+    } else if (report.target_type === 'user') {
+      targetUserId = report.target_id;
     } else {
       const c = db.prepare('SELECT user_id FROM comments WHERE id = ?').get(report.target_id);
       if (c) targetUserId = c.user_id;

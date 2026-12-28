@@ -4,7 +4,29 @@ const state = {
   socket: null,
   activeRoomId: null,
   notifications: [],
-  unreadCount: 0
+  unreadCount: 0,
+  myPageTab: 'activity'
+};
+
+const writeState = {
+  postId: null,
+  existingImages: [],
+  newFiles: []
+};
+
+function getPostImages(post) {
+  if (!post) return [];
+  try {
+    const parsed = JSON.parse(post.images || '[]');
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch (_) {}
+  return post.image_url ? [post.image_url] : [];
+}
+
+window.openImageLightbox = function (url) {
+  if (!url) return;
+  document.getElementById('lightbox-img').src = url;
+  openModal('image-lightbox-modal');
 };
 
 const BOARD_LABELS = {
@@ -410,6 +432,9 @@ async function renderPostsList(app) {
   const category = params.get('category') || 'all';
   const sort = params.get('sort') || 'latest';
   const q = params.get('q') || '';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const limit = 12;
+  const offset = (page - 1) * limit;
 
   const canWrite = board !== 'notice' || (state.user && state.user.role === 'admin');
 
@@ -456,6 +481,7 @@ async function renderPostsList(app) {
     </div>
 
     <div id="posts-container" class="text-center py-12 text-slate-400">불러오는 중...</div>
+    <div id="posts-pagination" class="mt-6 flex justify-center items-center gap-1.5 flex-wrap"></div>
   `;
 
   document.getElementById('post-search-form').addEventListener('submit', (e) => {
@@ -469,26 +495,37 @@ async function renderPostsList(app) {
       board_type: board,
       category_id: category,
       sort,
-      q
+      q,
+      limit: String(limit),
+      offset: String(offset)
     });
-    const { posts } = await api(`/api/posts?${query.toString()}`);
+    const { posts, total } = await api(`/api/posts?${query.toString()}`);
     const container = document.getElementById('posts-container');
+    const paginationEl = document.getElementById('posts-pagination');
 
     if (posts.length === 0) {
       container.innerHTML = '<div class="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">조건에 맞는 게시글이 없습니다.</div>';
+      paginationEl.innerHTML = '';
       return;
     }
 
     if (board === 'gallery') {
       container.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5';
       container.innerHTML = posts
-        .map(
-          (p) => `
-        <a href="/posts/${p.id}" data-link class="bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition text-left group">
-          <div class="aspect-[4/3] bg-slate-100 overflow-hidden">
-            <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+        .map((p) => {
+          const imgs = getPostImages(p);
+          const thumb = imgs[0] || p.image_url;
+          return `
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md transition text-left group relative">
+          <div class="aspect-[4/3] bg-slate-100 overflow-hidden relative">
+            <a href="/posts/${p.id}" data-link class="block w-full h-full">
+              <img src="${escapeHtml(thumb)}" alt="${escapeHtml(p.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+            </a>
+            ${imgs.length > 1 ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[11px] font-semibold">+${imgs.length - 1}</span>` : ''}
+            <button type="button" onclick="openImageLightbox('${escapeHtml(thumb)}')" title="이미지 확대 보기"
+              class="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/55 text-white text-xs hover:bg-black/75">🔍</button>
           </div>
-          <div class="p-4">
+          <a href="/posts/${p.id}" data-link class="block p-4">
             <div class="flex items-center justify-between text-xs text-indigo-600 font-semibold mb-1">
               <span>${escapeHtml(p.category_name || '기타')}</span>
               <span class="text-slate-400 font-normal">조회 ${p.views}</span>
@@ -499,9 +536,9 @@ async function renderPostsList(app) {
               <span>${escapeHtml(p.author_nickname)}</span>
               <span>❤️ ${p.like_count} · 💬 ${p.comment_count}</span>
             </div>
-          </div>
-        </a>`
-        )
+          </a>
+        </div>`;
+        })
         .join('');
     } else {
       container.className = 'bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 text-left';
@@ -537,6 +574,29 @@ async function renderPostsList(app) {
         )
         .join('');
     }
+
+    // 페이지네이션 버튼 렌더링
+    const totalPages = Math.max(1, Math.ceil((total || posts.length) / limit));
+    if (totalPages > 1) {
+      const buttons = [];
+      buttons.push(
+        `<button type="button" ${page <= 1 ? 'disabled' : `onclick="updatePostFilter({ page: '${page - 1}' })"`}
+          class="px-3 py-1.5 rounded-lg border text-xs font-semibold ${page <= 1 ? 'border-slate-100 text-slate-300 cursor-not-allowed' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">이전</button>`
+      );
+      for (let i = 1; i <= totalPages; i++) {
+        buttons.push(
+          `<button type="button" onclick="updatePostFilter({ page: '${i}' })"
+            class="px-3 py-1.5 rounded-lg border text-xs font-semibold ${i === page ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">${i}</button>`
+        );
+      }
+      buttons.push(
+        `<button type="button" ${page >= totalPages ? 'disabled' : `onclick="updatePostFilter({ page: '${page + 1}' })"`}
+          class="px-3 py-1.5 rounded-lg border text-xs font-semibold ${page >= totalPages ? 'border-slate-100 text-slate-300 cursor-not-allowed' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">다음</button>`
+      );
+      paginationEl.innerHTML = buttons.join('');
+    } else {
+      paginationEl.innerHTML = '';
+    }
   } catch (err) {
     document.getElementById('posts-container').innerHTML = `<div class="p-8 text-rose-600">${escapeHtml(err.message)}</div>`;
   }
@@ -544,6 +604,9 @@ async function renderPostsList(app) {
 
 window.updatePostFilter = function (updates) {
   const params = new URLSearchParams(window.location.search);
+  if (!('page' in updates)) {
+    params.delete('page');
+  }
   for (const [k, v] of Object.entries(updates)) {
     if (v === '' || v === null || v === undefined) {
       params.delete(k);
@@ -560,8 +623,10 @@ async function renderPostDetail(app, postId) {
   app.innerHTML = '<div class="text-center py-12 text-slate-400">불러오는 중...</div>';
   try {
     const { post, comments, isLiked, isBookmarked } = await api(`/api/posts/${postId}`);
+    window._currentPost = post;
     const isAuthor = state.user && state.user.id === post.user_id;
     const isAdmin = state.user && state.user.role === 'admin';
+    const postImages = getPostImages(post);
 
     const rootComments = comments.filter((c) => !c.parent_id);
     const repliesByParent = {};
@@ -617,9 +682,20 @@ async function renderPostDetail(app, postId) {
           </div>
 
           ${
-            post.image_url
+            postImages.length === 1
               ? `<div class="mb-6 rounded-xl overflow-hidden bg-slate-100 max-h-[540px] flex justify-center">
-                  <img src="${escapeHtml(post.image_url)}" alt="첨부 이미지" class="max-h-[540px] object-contain" />
+                  <img src="${escapeHtml(postImages[0])}" alt="첨부 이미지" onclick="openImageLightbox('${escapeHtml(postImages[0])}')" class="max-h-[540px] object-contain cursor-zoom-in" />
+                </div>`
+              : postImages.length > 1
+              ? `<div class="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  ${postImages
+                    .map(
+                      (img) => `
+                    <div class="rounded-xl overflow-hidden bg-slate-100 aspect-[4/3]">
+                      <img src="${escapeHtml(img)}" alt="첨부 이미지" onclick="openImageLightbox('${escapeHtml(img)}')" class="w-full h-full object-cover cursor-zoom-in hover:opacity-95 transition" />
+                    </div>`
+                    )
+                    .join('')}
                 </div>`
               : ''
           }
@@ -637,19 +713,29 @@ async function renderPostDetail(app, postId) {
               : ''
           }
 
-          <div class="flex items-center justify-center gap-3 pt-4 border-t border-slate-100">
-            <button id="like-btn" type="button" onclick="toggleLike(${post.id})"
-              class="px-5 py-2.5 rounded-xl border text-sm font-semibold transition ${
-                isLiked ? 'bg-rose-50 border-rose-300 text-rose-600' : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-              }">
-              ❤️ 좋아요 <span id="like-count">${post.like_count}</span>
-            </button>
-            <button id="bookmark-btn" type="button" onclick="toggleBookmark(${post.id})"
-              class="px-5 py-2.5 rounded-xl border text-sm font-semibold transition ${
-                isBookmarked ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-              }">
-              🔖 ${isBookmarked ? '북마크됨' : '북마크'}
-            </button>
+          <div class="flex items-center justify-between pt-4 border-t border-slate-100">
+            <div class="w-10"></div>
+            <div class="flex items-center justify-center gap-3">
+              <button id="like-btn" type="button" onclick="toggleLike(${post.id})"
+                class="px-5 py-2.5 rounded-xl border text-sm font-semibold transition ${
+                  isLiked ? 'bg-rose-50 border-rose-300 text-rose-600' : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }">
+                ❤️ 좋아요 <span id="like-count">${post.like_count}</span>
+              </button>
+              <button id="bookmark-btn" type="button" onclick="toggleBookmark(${post.id})"
+                class="px-5 py-2.5 rounded-xl border text-sm font-semibold transition ${
+                  isBookmarked ? 'bg-indigo-50 border-indigo-300 text-indigo-700' : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }">
+                🔖 ${isBookmarked ? '북마크됨' : '북마크'}
+              </button>
+            </div>
+            <div class="w-10 flex justify-end">
+              ${
+                isAuthor || isAdmin
+                  ? `<button type="button" onclick="openEditPostModal(window._currentPost)" title="게시글 수정" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 text-xs">✏️</button>`
+                  : ''
+              }
+            </div>
           </div>
         </article>
 
@@ -744,7 +830,21 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
           }
         </div>
       </div>
-      <p class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(c.content)}</p>
+      <p id="comment-text-${c.id}" class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(c.content)}</p>
+      ${
+        canDelete
+          ? `<div class="flex justify-end mt-1">
+              <button type="button" onclick="toggleCommentEdit(${c.id})" title="댓글 수정" class="text-xs text-slate-400 hover:text-indigo-600 px-1">✏️</button>
+            </div>
+            <div id="comment-edit-box-${c.id}" class="hidden mt-2">
+              <div class="flex gap-2">
+                <input type="text" id="comment-edit-input-${c.id}" value="${escapeHtml(c.content)}" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" />
+                <button type="button" onclick="submitCommentEdit(${c.id}, ${post.id})" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">저장</button>
+                <button type="button" onclick="toggleCommentEdit(${c.id})" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">취소</button>
+              </div>
+            </div>`
+          : ''
+      }
 
       <div id="reply-box-${c.id}" class="hidden mt-3">
         <div class="flex gap-2">
@@ -781,7 +881,21 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
                         }
                       </div>
                     </div>
-                    <p class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(r.content)}</p>
+                    <p id="comment-text-${r.id}" class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(r.content)}</p>
+                    ${
+                      canDelReply
+                        ? `<div class="flex justify-end mt-1">
+                            <button type="button" onclick="toggleCommentEdit(${r.id})" title="답글 수정" class="text-[11px] text-slate-400 hover:text-indigo-600 px-1">✏️</button>
+                          </div>
+                          <div id="comment-edit-box-${r.id}" class="hidden mt-2">
+                            <div class="flex gap-2">
+                              <input type="text" id="comment-edit-input-${r.id}" value="${escapeHtml(r.content)}" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" />
+                              <button type="button" onclick="submitCommentEdit(${r.id}, ${post.id})" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold">저장</button>
+                              <button type="button" onclick="toggleCommentEdit(${r.id})" class="px-2 py-1 rounded-lg border border-slate-300 text-[11px]">취소</button>
+                            </div>
+                          </div>`
+                        : ''
+                    }
                   </div>`;
                 })
                 .join('')}
@@ -794,6 +908,26 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
 
 window.toggleReplyBox = function (commentId) {
   document.getElementById(`reply-box-${commentId}`).classList.toggle('hidden');
+};
+
+window.toggleCommentEdit = function (commentId) {
+  document.getElementById(`comment-edit-box-${commentId}`).classList.toggle('hidden');
+};
+
+window.submitCommentEdit = async function (commentId, postId) {
+  const input = document.getElementById(`comment-edit-input-${commentId}`);
+  const content = input.value.trim();
+  if (!content) return;
+  try {
+    await api(`/api/comments/${commentId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ content })
+    });
+    showToast('댓글이 수정되었습니다.', 'success');
+    renderPostDetail(document.getElementById('app'), postId);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 };
 
 window.submitReply = async function (postId, parentId) {
@@ -891,8 +1025,12 @@ async function renderChatPage(app) {
           <h2 class="font-bold text-base">💬 채팅방</h2>
           <button type="button" onclick="openCreateRoomModal()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">+ 단체방 만들기</button>
         </div>
-        <div class="p-3 border-b border-slate-100">
+        <div class="p-3 border-b border-slate-100 space-y-2">
           <input type="text" id="chat-room-search" placeholder="단체 채팅방 검색..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+          <div class="relative">
+            <input type="text" id="chat-user-search" placeholder="👤 닉네임 검색으로 1:1 채팅 시작..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+            <div id="chat-user-search-results" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto z-20 divide-y divide-slate-100"></div>
+          </div>
         </div>
         <div id="chat-rooms-list" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
       </aside>
@@ -908,6 +1046,38 @@ async function renderChatPage(app) {
 
   document.getElementById('chat-room-search').addEventListener('input', (e) => {
     loadChatRooms(e.target.value);
+  });
+
+  const userSearchInput = document.getElementById('chat-user-search');
+  const userSearchResults = document.getElementById('chat-user-search-results');
+  let searchTimer = null;
+  userSearchInput.addEventListener('input', (e) => {
+    const q = e.target.value.trim();
+    clearTimeout(searchTimer);
+    if (!q) {
+      userSearchResults.classList.add('hidden');
+      userSearchResults.innerHTML = '';
+      return;
+    }
+    searchTimer = setTimeout(async () => {
+      try {
+        const { users } = await api(`/api/auth/users/search?q=${encodeURIComponent(q)}`);
+        if (users.length === 0) {
+          userSearchResults.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">검색된 사용자가 없습니다.</div>';
+        } else {
+          userSearchResults.innerHTML = users
+            .map(
+              (u) => `
+              <button type="button" onclick="startDmWithUser(${u.id})" class="w-full text-left px-3 py-2 hover:bg-indigo-50 flex items-center justify-between text-sm">
+                <span class="font-semibold text-slate-800">${escapeHtml(u.nickname)}</span>
+                <span class="text-xs text-indigo-600">1:1 대화 &rarr;</span>
+              </button>`
+            )
+            .join('');
+        }
+        userSearchResults.classList.remove('hidden');
+      } catch (_) {}
+    }, 200);
   });
 
   await loadChatRooms();
@@ -1012,6 +1182,8 @@ window.selectChatRoom = async function (roomId) {
       state.socket.emit('chat:join', { roomId });
     }
 
+    const dmPartner = room.type === 'dm' ? members.find((m) => Number(m.id) !== Number(state.user.id)) : null;
+
     const chatMain = document.getElementById('chat-main');
     chatMain.innerHTML = `
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
@@ -1019,11 +1191,19 @@ window.selectChatRoom = async function (roomId) {
           <h3 class="font-bold text-base">${escapeHtml(room.display_name || room.name)}</h3>
           <p class="text-xs text-slate-500">참여자 ${members.length}명: ${members.map((m) => escapeHtml(m.nickname)).join(', ')}</p>
         </div>
-        ${
-          room.type === 'group'
-            ? `<button type="button" onclick="leaveGroupRoom(${room.id})" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50">나가기</button>`
-            : ''
-        }
+        <div class="flex items-center gap-2">
+          ${
+            dmPartner
+              ? `<button type="button" onclick="openReportModal('user', ${dmPartner.id})" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-rose-50 hover:text-rose-600">🚨 신고</button>
+                 <button type="button" onclick="blockChatPartner(${dmPartner.id}, '${escapeHtml(dmPartner.nickname)}')" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50">🚫 차단</button>`
+              : ''
+          }
+          ${
+            room.type === 'group'
+              ? `<button type="button" onclick="leaveGroupRoom(${room.id})" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50">나가기</button>`
+              : ''
+          }
+        </div>
       </div>
 
       <div id="chat-messages-box" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40"></div>
@@ -1060,7 +1240,11 @@ function appendChatMessage(msg, shouldScroll = true) {
   const div = document.createElement('div');
   div.className = `flex flex-col ${isMine ? 'items-end' : 'items-start'}`;
   div.innerHTML = `
-    <span class="text-[11px] text-slate-500 mb-1 px-1">${escapeHtml(msg.sender_nickname)}</span>
+    ${
+      isMine
+        ? `<span class="text-[11px] text-slate-500 mb-1 px-1">${escapeHtml(msg.sender_nickname)}</span>`
+        : `<button type="button" onclick="openUserAction(${msg.sender_id}, '${escapeHtml(msg.sender_nickname)}')" class="text-[11px] text-slate-500 hover:text-indigo-600 hover:underline mb-1 px-1">${escapeHtml(msg.sender_nickname)}</button>`
+    }
     <div class="max-w-[75%] px-4 py-2.5 rounded-2xl text-sm break-words ${
       isMine ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'
     }">
@@ -1073,6 +1257,38 @@ function appendChatMessage(msg, shouldScroll = true) {
     box.scrollTop = box.scrollHeight;
   }
 }
+
+window.startDmWithUser = async function (targetUserId) {
+  try {
+    const { room } = await api('/api/chat/dm', {
+      method: 'POST',
+      body: JSON.stringify({ target_user_id: targetUserId })
+    });
+    const results = document.getElementById('chat-user-search-results');
+    const input = document.getElementById('chat-user-search');
+    if (results) results.classList.add('hidden');
+    if (input) input.value = '';
+    await loadChatRooms();
+    selectChatRoom(room.id);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
+window.blockChatPartner = async function (targetUserId, nickname) {
+  if (!confirm(`${nickname}님을 차단하시겠습니까? 차단 시 해당 사용자의 글, 댓글, 1:1 채팅이 숨겨집니다.`)) return;
+  try {
+    await api('/api/blocks', {
+      method: 'POST',
+      body: JSON.stringify({ blocked_id: targetUserId })
+    });
+    state.activeRoomId = null;
+    showToast(`${nickname}님을 차단했습니다.`);
+    renderChatPage(document.getElementById('app'));
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
 
 window.openCreateRoomModal = function () {
   const select = document.getElementById('room-category');
@@ -1098,11 +1314,43 @@ function renderLoginPage(app) {
         </div>
         <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700">로그인</button>
       </form>
+
+      <div class="mt-6 pt-5 border-t border-slate-100">
+        <p class="text-xs font-semibold text-slate-400 text-center mb-3">포트폴리오 체험용 간편 로그인</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="quickDemoLogin('demo@project.com', 'demo1234')"
+            class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700">
+            👤 일반 회원 체험
+          </button>
+          <button type="button" onclick="quickDemoLogin('admin@project.com', 'admin1234')"
+            class="py-2.5 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-800">
+            🛡️ 관리자 체험
+          </button>
+        </div>
+      </div>
+
       <p class="text-xs text-center text-slate-500 mt-6">
         아직 회원이 아니신가요? <a href="/register" data-link class="text-indigo-600 font-semibold hover:underline">회원가입</a>
       </p>
     </div>
   `;
+
+  window.quickDemoLogin = async function (email, password) {
+    try {
+      const { user } = await api('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password })
+      });
+      state.user = user;
+      renderHeader();
+      setupSocket();
+      loadNotifications();
+      showToast(`${user.nickname}님으로 로그인했습니다!`, 'success');
+      navigate('/');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
 
   document.getElementById('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1195,21 +1443,99 @@ async function renderMyPage(app) {
       api('/api/blocks')
     ]);
 
+    const avatarHtml = state.user.avatar_url
+      ? `<img src="${escapeHtml(state.user.avatar_url)}" alt="프로필 사진" class="w-16 h-16 rounded-full object-cover border border-slate-200 shrink-0" />`
+      : `<div class="w-16 h-16 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xl font-extrabold shrink-0">${escapeHtml(state.user.nickname.slice(0, 1))}</div>`;
+
     app.innerHTML = `
       <div class="max-w-4xl mx-auto space-y-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-2">
-              <h1 class="text-2xl font-extrabold">${escapeHtml(state.user.nickname)}</h1>
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${state.user.role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-indigo-50 text-indigo-700'}">
-                ${state.user.role === 'admin' ? '관리자' : '일반 회원'}
-              </span>
+          <div class="flex items-center gap-4">
+            ${avatarHtml}
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-2xl font-extrabold">${escapeHtml(state.user.nickname)}</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${state.user.role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-indigo-50 text-indigo-700'}">
+                  ${state.user.role === 'admin' ? '관리자' : '일반 회원'}
+                </span>
+              </div>
+              <p class="text-sm text-slate-500 mt-1">${escapeHtml(state.user.email)} · 관심 취미: ${escapeHtml(state.user.favorite_hobby || '미설정')}</p>
             </div>
-            <p class="text-sm text-slate-500 mt-1">${escapeHtml(state.user.email)} · 관심 취미: ${escapeHtml(state.user.favorite_hobby || '미설정')}</p>
           </div>
           <div class="text-xs text-slate-400">가입일: ${formatDate(state.user.created_at)}</div>
         </div>
 
+        <!-- 마이페이지 탭 -->
+        <div class="flex gap-2 border-b border-slate-200 pb-2">
+          <button type="button" onclick="switchMyPageTab('activity')"
+            class="px-4 py-2 rounded-xl text-sm font-semibold ${state.myPageTab === 'activity' ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">
+            활동 내역
+          </button>
+          <button type="button" onclick="switchMyPageTab('edit')"
+            class="px-4 py-2 rounded-xl text-sm font-semibold ${state.myPageTab === 'edit' ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">
+            프로필/비밀번호 수정
+          </button>
+        </div>
+
+        ${
+          state.myPageTab === 'edit'
+            ? `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <section class="bg-white rounded-2xl border border-slate-200 p-6">
+              <h2 class="font-bold text-base mb-4">프로필 수정</h2>
+              <form id="profile-edit-form" class="space-y-4">
+                <div class="flex items-center gap-4">
+                  <img id="profile-avatar-preview" src="${escapeHtml(state.user.avatar_url || '')}" alt="미리보기"
+                    class="${state.user.avatar_url ? '' : 'hidden '}w-16 h-16 rounded-full object-cover border border-slate-200" />
+                  <div class="flex-1">
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">프로필 사진</label>
+                    <input type="file" id="profile-avatar-input" name="avatar" accept="image/*" class="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold" />
+                    ${
+                      state.user.avatar_url
+                        ? `<label class="inline-flex items-center gap-1.5 mt-2 text-xs text-slate-500 cursor-pointer">
+                            <input type="checkbox" id="profile-remove-avatar" name="remove_avatar" value="1" class="rounded border-slate-300" />
+                            <span>프로필 사진 삭제</span>
+                          </label>`
+                        : ''
+                    }
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">닉네임</label>
+                  <input type="text" id="profile-nickname" name="nickname" required value="${escapeHtml(state.user.nickname)}" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">관심 취미</label>
+                  <select id="profile-hobby" name="favorite_hobby" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                    <option value="">선택 안 함</option>
+                    ${state.categories.map((c) => `<option value="${escapeHtml(c.name)}" ${state.user.favorite_hobby === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">프로필 저장</button>
+              </form>
+            </section>
+
+            <section class="bg-white rounded-2xl border border-slate-200 p-6">
+              <h2 class="font-bold text-base mb-4">비밀번호 변경</h2>
+              <form id="password-edit-form" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">현재 비밀번호</label>
+                  <input type="password" id="pw-current" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">새 비밀번호 (4자 이상)</label>
+                  <input type="password" id="pw-new" required minlength="4" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">새 비밀번호 확인</label>
+                  <input type="password" id="pw-confirm" required minlength="4" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900">비밀번호 변경</button>
+              </form>
+            </section>
+          </div>
+        `
+            : `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <!-- 내가 쓴 글 -->
           <section class="bg-white rounded-2xl border border-slate-200 p-5">
@@ -1274,12 +1600,65 @@ async function renderMyPage(app) {
             }
           </div>
         </section>
+        `
+        }
       </div>
     `;
+
+    if (state.myPageTab === 'edit') {
+      const avatarInput = document.getElementById('profile-avatar-input');
+      const avatarPreview = document.getElementById('profile-avatar-preview');
+      avatarInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          avatarPreview.src = URL.createObjectURL(file);
+          avatarPreview.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('profile-edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const fd = new FormData(e.target);
+          const { user } = await api('/api/auth/profile', { method: 'PUT', body: fd });
+          state.user = user;
+          renderHeader();
+          showToast('프로필이 수정되었습니다.', 'success');
+          renderMyPage(app);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      document.getElementById('password-edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const current_password = document.getElementById('pw-current').value;
+        const new_password = document.getElementById('pw-new').value;
+        const confirm_password = document.getElementById('pw-confirm').value;
+        if (new_password !== confirm_password) {
+          return showToast('새 비밀번호 확인이 일치하지 않습니다.', 'error');
+        }
+        try {
+          await api('/api/auth/password', {
+            method: 'PUT',
+            body: JSON.stringify({ current_password, new_password })
+          });
+          showToast('비밀번호가 변경되었습니다.', 'success');
+          e.target.reset();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
   } catch (err) {
     app.innerHTML = `<div class="p-8 text-rose-600">${escapeHtml(err.message)}</div>`;
   }
 }
+
+window.switchMyPageTab = function (tab) {
+  state.myPageTab = tab;
+  renderMyPage(document.getElementById('app'));
+};
 
 window.unblockUser = async function (blockedId) {
   try {
@@ -1505,7 +1884,16 @@ window.openWriteModal = function (defaultBoard = 'free') {
     return navigate('/login');
   }
 
+  writeState.postId = null;
+  writeState.existingImages = [];
+  writeState.newFiles = [];
+
+  document.getElementById('write-modal-title').textContent = '새 글 작성';
+  document.getElementById('write-submit-btn').textContent = '등록하기';
+  document.getElementById('write-post-id').value = '';
+
   const boardSelect = document.getElementById('write-board');
+  boardSelect.disabled = false;
   const options = [
     ['free', '자유게시판'],
     ['gallery', '사진·작품 갤러리'],
@@ -1525,7 +1913,77 @@ window.openWriteModal = function (defaultBoard = 'free') {
   document.getElementById('write-form').reset();
   boardSelect.value = options.some(([v]) => v === defaultBoard) ? defaultBoard : 'free';
   syncWriteModalFields();
+  renderWriteImagePreviews();
   openModal('write-modal');
+};
+
+window.openEditPostModal = function (post) {
+  if (!state.user || !post) return;
+
+  writeState.postId = post.id;
+  writeState.existingImages = getPostImages(post);
+  writeState.newFiles = [];
+
+  document.getElementById('write-modal-title').textContent = '게시글 수정';
+  document.getElementById('write-submit-btn').textContent = '수정 저장';
+  document.getElementById('write-post-id').value = String(post.id);
+
+  const boardSelect = document.getElementById('write-board');
+  boardSelect.innerHTML = `<option value="${escapeHtml(post.board_type)}">${escapeHtml(BOARD_LABELS[post.board_type] || post.board_type)}</option>`;
+  boardSelect.value = post.board_type;
+  boardSelect.disabled = true;
+
+  const catSelect = document.getElementById('write-category');
+  catSelect.innerHTML = `<option value="">선택 안 함</option>` + state.categories.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  catSelect.value = post.category_id ? String(post.category_id) : '';
+
+  document.getElementById('write-title').value = post.title || '';
+  document.getElementById('write-content').value = post.content || '';
+  document.getElementById('write-tags').value = post.tags || '';
+  document.getElementById('write-pinned').checked = Boolean(post.is_pinned);
+  document.getElementById('write-image').value = '';
+
+  syncWriteModalFields();
+  renderWriteImagePreviews();
+  openModal('write-modal');
+};
+
+function renderWriteImagePreviews() {
+  const container = document.getElementById('write-image-preview');
+  if (!container) return;
+
+  const existingHtml = writeState.existingImages
+    .map(
+      (url, idx) => `
+      <div class="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+        <img src="${escapeHtml(url)}" alt="기존 이미지" class="w-full h-full object-cover" />
+        <button type="button" onclick="removeWriteExistingImage(${idx})" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white text-xs flex items-center justify-center">&times;</button>
+      </div>`
+    )
+    .join('');
+
+  const newHtml = writeState.newFiles
+    .map((file, idx) => {
+      const url = URL.createObjectURL(file);
+      return `
+      <div class="relative w-20 h-20 rounded-lg overflow-hidden border border-indigo-200 bg-slate-100">
+        <img src="${url}" alt="미리보기" class="w-full h-full object-cover" />
+        <button type="button" onclick="removeWriteNewFile(${idx})" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white text-xs flex items-center justify-center">&times;</button>
+      </div>`;
+    })
+    .join('');
+
+  container.innerHTML = existingHtml + newHtml;
+}
+
+window.removeWriteExistingImage = function (idx) {
+  writeState.existingImages.splice(idx, 1);
+  renderWriteImagePreviews();
+};
+
+window.removeWriteNewFile = function (idx) {
+  writeState.newFiles.splice(idx, 1);
+  renderWriteImagePreviews();
 };
 
 function syncWriteModalFields() {
@@ -1576,6 +2034,10 @@ window.openUserAction = function (targetUserId, nickname) {
       showToast(err.message, 'error');
     }
   };
+  document.getElementById('user-action-report').onclick = () => {
+    closeModal('user-action-modal');
+    openReportModal('user', targetUserId);
+  };
   openModal('user-action-modal');
 };
 
@@ -1619,17 +2081,59 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('write-board').addEventListener('change', syncWriteModalFields);
 
+  document.getElementById('write-image').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    const remaining = 4 - writeState.existingImages.length - writeState.newFiles.length;
+    if (remaining <= 0) {
+      showToast('이미지는 최대 4장까지 첨부할 수 있습니다.', 'error');
+      e.target.value = '';
+      return;
+    }
+    if (files.length > remaining) {
+      showToast(`최대 4장까지 가능하여 ${remaining}장만 추가되었습니다.`);
+    }
+    writeState.newFiles.push(...files.slice(0, remaining));
+    e.target.value = '';
+    renderWriteImagePreviews();
+  });
+
   document.getElementById('write-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const formData = new FormData(e.target);
+    const formData = new FormData();
+    formData.append('board_type', document.getElementById('write-board').value);
+    formData.append('category_id', document.getElementById('write-category').value);
+    formData.append('title', document.getElementById('write-title').value);
+    formData.append('content', document.getElementById('write-content').value);
+    formData.append('tags', document.getElementById('write-tags').value);
+    if (document.getElementById('write-pinned').checked) {
+      formData.append('is_pinned', '1');
+    }
+
+    if (writeState.postId) {
+      formData.append('existing_images', JSON.stringify(writeState.existingImages));
+    }
+    for (const file of writeState.newFiles) {
+      formData.append('images', file);
+    }
+
     try {
-      const { post } = await api('/api/posts', {
-        method: 'POST',
-        body: formData
-      });
-      closeModal('write-modal');
-      showToast('게시글이 등록되었습니다.', 'success');
-      navigate(`/posts/${post.id}`);
+      if (writeState.postId) {
+        const { post } = await api(`/api/posts/${writeState.postId}`, {
+          method: 'PUT',
+          body: formData
+        });
+        closeModal('write-modal');
+        showToast('게시글이 수정되었습니다.', 'success');
+        navigate(`/posts/${post.id}`);
+      } else {
+        const { post } = await api('/api/posts', {
+          method: 'POST',
+          body: formData
+        });
+        closeModal('write-modal');
+        showToast('게시글이 등록되었습니다.', 'success');
+        navigate(`/posts/${post.id}`);
+      }
     } catch (err) {
       showToast(err.message, 'error');
     }
