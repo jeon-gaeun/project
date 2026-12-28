@@ -171,6 +171,8 @@ router.get('/:id', (req, res) => {
 router.post('/', requireAuth, (req, res) => {
   uploadPostImages(req, res, (err) => {
     if (err) {
+      console.error('Post upload error:', err);
+      req.resume();
       return res.status(400).json({ error: err.message });
     }
 
@@ -214,6 +216,8 @@ router.post('/', requireAuth, (req, res) => {
 router.put('/:id', requireAuth, (req, res) => {
   uploadPostImages(req, res, (err) => {
     if (err) {
+      console.error('Post upload error:', err);
+      req.resume();
       return res.status(400).json({ error: err.message });
     }
 

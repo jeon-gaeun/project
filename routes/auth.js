@@ -132,6 +132,8 @@ router.get('/me', (req, res) => {
 router.put('/profile', requireAuth, (req, res) => {
   avatarUpload.single('avatar')(req, res, (err) => {
     if (err) {
+      console.error('Avatar upload error:', err);
+      req.resume();
       return res.status(400).json({ error: err.message });
     }
     const { nickname, favorite_hobby = '', remove_avatar = '' } = req.body;
