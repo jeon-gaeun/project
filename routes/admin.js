@@ -1,6 +1,7 @@
 const express = require('express');
 const { db } = require('../db');
 const { requireAdmin } = require('../middleware/auth');
+const { extractPostImageUrls, deleteUploadedFiles } = require('../utils/uploads');
 
 const router = express.Router();
 
@@ -93,7 +94,10 @@ router.post('/reports/:id/action', (req, res) => {
 
   if (action === 'delete_target') {
     if (report.target_type === 'post') {
+      const targetPost = db.prepare('SELECT image_url, images FROM posts WHERE id = ?').get(report.target_id);
+      const urls = extractPostImageUrls(targetPost);
       db.prepare('DELETE FROM posts WHERE id = ?').run(report.target_id);
+      deleteUploadedFiles(urls);
     } else if (report.target_type === 'comment') {
       db.prepare('UPDATE posts SET accepted_comment_id = NULL, is_resolved = 0 WHERE accepted_comment_id = ?').run(report.target_id);
       db.prepare('DELETE FROM comments WHERE id = ?').run(report.target_id);

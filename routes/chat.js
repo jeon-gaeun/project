@@ -197,7 +197,7 @@ router.get('/rooms/:id/messages', requireAuth, (req, res) => {
   }
 
   const members = db.prepare(`
-    SELECT u.id, u.nickname, u.role
+    SELECT u.id, u.nickname, u.avatar_url, u.role
     FROM chat_members m
     JOIN users u ON m.user_id = u.id
     WHERE m.room_id = ?
@@ -218,7 +218,7 @@ router.get('/rooms/:id/messages', requireAuth, (req, res) => {
   }
 
   const messages = db.prepare(`
-    SELECT msg.*, u.nickname AS sender_nickname
+    SELECT msg.*, u.nickname AS sender_nickname, u.avatar_url AS sender_avatar_url
     FROM chat_messages msg
     JOIN users u ON msg.sender_id = u.id
     WHERE msg.room_id = ?

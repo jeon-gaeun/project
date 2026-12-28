@@ -3,10 +3,26 @@ const state = {
   categories: [],
   socket: null,
   activeRoomId: null,
+  unreadRooms: {},
   notifications: [],
   unreadCount: 0,
   myPageTab: 'activity'
 };
+
+function renderAvatar(avatarUrl, nickname, sizeClass = 'w-6 h-6 text-[11px]') {
+  const initial = escapeHtml((nickname || '?').slice(0, 1));
+  if (avatarUrl) {
+    return `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(nickname || '')}" class="${sizeClass} rounded-full object-cover border border-slate-200 shrink-0" />`;
+  }
+  return `<span class="${sizeClass} rounded-full bg-indigo-100 text-indigo-700 font-bold inline-flex items-center justify-center shrink-0">${initial}</span>`;
+}
+
+async function refreshCategories() {
+  try {
+    const catRes = await api('/api/categories');
+    state.categories = catRes.categories;
+  } catch (_) {}
+}
 
 const writeState = {
   postId: null,
@@ -140,8 +156,17 @@ function setupSocket() {
   });
 
   socket.on('chat:message', (msg) => {
-    if (window.location.pathname === '/chat' && Number(state.activeRoomId) === Number(msg.room_id)) {
+    const onChatPage = window.location.pathname === '/chat';
+    const isCurrentRoom = onChatPage && Number(state.activeRoomId) === Number(msg.room_id);
+
+    if (isCurrentRoom) {
       appendChatMessage(msg);
+    } else if (state.user && Number(msg.sender_id) !== Number(state.user.id)) {
+      state.unreadRooms[msg.room_id] = (state.unreadRooms[msg.room_id] || 0) + 1;
+    }
+
+    if (onChatPage) {
+      loadChatRooms(document.getElementById('chat-room-search')?.value || '');
     }
   });
 }
@@ -153,8 +178,8 @@ function renderHeader() {
   if (state.user) {
     notifWrapper.classList.remove('hidden');
     authMenu.innerHTML = `
-      <a href="/mypage" data-link class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700">
-        ${escapeHtml(state.user.nickname)}
+      <a href="/mypage" data-link title="${escapeHtml(state.user.nickname)} (마이페이지)" class="inline-flex items-center rounded-full hover:ring-2 hover:ring-indigo-300 transition">
+        ${renderAvatar(state.user.avatar_url, state.user.nickname, 'w-9 h-9 text-sm')}
       </a>
       ${
         state.user.role === 'admin'
@@ -166,6 +191,7 @@ function renderHeader() {
     document.getElementById('logout-btn').addEventListener('click', async () => {
       await api('/api/auth/logout', { method: 'POST' });
       state.user = null;
+      state.unreadRooms = {};
       state.notifications = [];
       state.unreadCount = 0;
       if (state.socket) state.socket.disconnect();
@@ -661,8 +687,9 @@ async function renderPostDetail(app, postId) {
           <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-6 border-b border-slate-100 text-sm text-slate-500">
             <div class="flex items-center gap-3">
               <button type="button" onclick="openUserAction(${post.user_id}, '${escapeHtml(post.author_nickname)}')"
-                class="font-bold text-slate-800 hover:text-indigo-600 hover:underline">
-                ${escapeHtml(post.author_nickname)}
+                class="inline-flex items-center gap-2 font-bold text-slate-800 hover:text-indigo-600 hover:underline">
+                ${renderAvatar(post.author_avatar_url, post.author_nickname, 'w-7 h-7 text-xs')}
+                <span>${escapeHtml(post.author_nickname)}</span>
               </button>
               <span>${formatDate(post.created_at)}</span>
               <span>조회 ${post.views}</span>
@@ -801,8 +828,9 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
     <div class="rounded-xl p-4 border ${isAccepted ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-100 bg-slate-50/50'}">
       <div class="flex items-center justify-between gap-2 mb-2">
         <div class="flex items-center gap-2">
-          <button type="button" onclick="openUserAction(${c.user_id}, '${escapeHtml(c.author_nickname)}')" class="font-bold text-sm text-slate-800 hover:text-indigo-600 hover:underline">
-            ${escapeHtml(c.author_nickname)}
+          <button type="button" onclick="openUserAction(${c.user_id}, '${escapeHtml(c.author_nickname)}')" class="inline-flex items-center gap-1.5 font-bold text-sm text-slate-800 hover:text-indigo-600 hover:underline">
+            ${renderAvatar(c.author_avatar_url, c.author_nickname, 'w-6 h-6 text-[11px]')}
+            <span>${escapeHtml(c.author_nickname)}</span>
           </button>
           ${isAccepted ? '<span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-bold">✅ 채택된 답변</span>' : ''}
           <span class="text-xs text-slate-400">${formatDate(c.created_at)}</span>
@@ -863,8 +891,9 @@ function renderCommentItem(c, replies, post, isPostAuthor) {
                   <div class="bg-white rounded-lg p-3 border border-slate-100">
                     <div class="flex items-center justify-between mb-1">
                       <div class="flex items-center gap-2">
-                        <button type="button" onclick="openUserAction(${r.user_id}, '${escapeHtml(r.author_nickname)}')" class="font-bold text-xs text-slate-800 hover:text-indigo-600 hover:underline">
-                          ${escapeHtml(r.author_nickname)}
+                        <button type="button" onclick="openUserAction(${r.user_id}, '${escapeHtml(r.author_nickname)}')" class="inline-flex items-center gap-1.5 font-bold text-xs text-slate-800 hover:text-indigo-600 hover:underline">
+                          ${renderAvatar(r.author_avatar_url, r.author_nickname, 'w-5 h-5 text-[10px]')}
+                          <span>${escapeHtml(r.author_nickname)}</span>
                         </button>
                         <span class="text-[11px] text-slate-400">${formatDate(r.created_at)}</span>
                       </div>
@@ -1101,17 +1130,23 @@ async function loadChatRooms(q = '') {
               ? '<p class="text-xs text-slate-400 px-2 py-2">참여 중인 채팅방이 없습니다.</p>'
               : myRooms
                   .map(
-                    (r) => `
+                    (r) => {
+                      const unread = state.unreadRooms[r.id] || 0;
+                      return `
               <button type="button" onclick="selectChatRoom(${r.id})"
                 class="w-full text-left px-3 py-2.5 rounded-xl transition ${
                   Number(state.activeRoomId) === r.id ? 'bg-indigo-50 border border-indigo-200' : 'hover:bg-slate-50 border border-transparent'
                 }">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2">
                   <span class="font-semibold text-sm truncate">${r.type === 'dm' ? '👤 ' : '👥 '}${escapeHtml(r.display_name)}</span>
-                  <span class="text-[11px] text-slate-400 shrink-0">${r.member_count}명</span>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    ${unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">${unread > 99 ? '99+' : unread}</span>` : ''}
+                    <span class="text-[11px] text-slate-400">${r.member_count}명</span>
+                  </div>
                 </div>
                 ${r.last_message ? `<p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(r.last_message)}</p>` : ''}
-              </button>`
+              </button>`;
+                    }
                   )
                   .join('')
           }
@@ -1174,6 +1209,7 @@ window.leaveGroupRoom = async function (roomId) {
 
 window.selectChatRoom = async function (roomId) {
   state.activeRoomId = roomId;
+  delete state.unreadRooms[roomId];
   loadChatRooms(document.getElementById('chat-room-search')?.value || '');
 
   try {
@@ -1242,8 +1278,8 @@ function appendChatMessage(msg, shouldScroll = true) {
   div.innerHTML = `
     ${
       isMine
-        ? `<span class="text-[11px] text-slate-500 mb-1 px-1">${escapeHtml(msg.sender_nickname)}</span>`
-        : `<button type="button" onclick="openUserAction(${msg.sender_id}, '${escapeHtml(msg.sender_nickname)}')" class="text-[11px] text-slate-500 hover:text-indigo-600 hover:underline mb-1 px-1">${escapeHtml(msg.sender_nickname)}</button>`
+        ? `<div class="flex items-center gap-1.5 mb-1 px-1"><span class="text-[11px] text-slate-500">${escapeHtml(msg.sender_nickname)}</span>${renderAvatar(msg.sender_avatar_url, msg.sender_nickname, 'w-5 h-5 text-[10px]')}</div>`
+        : `<button type="button" onclick="openUserAction(${msg.sender_id}, '${escapeHtml(msg.sender_nickname)}')" class="inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-indigo-600 hover:underline mb-1 px-1">${renderAvatar(msg.sender_avatar_url, msg.sender_nickname, 'w-5 h-5 text-[10px]')}<span>${escapeHtml(msg.sender_nickname)}</span></button>`
     }
     <div class="max-w-[75%] px-4 py-2.5 rounded-2xl text-sm break-words ${
       isMine ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'
@@ -1831,6 +1867,7 @@ async function renderAdminPage(app) {
           method: 'POST',
           body: JSON.stringify({ name })
         });
+        await refreshCategories();
         showToast('카테고리가 추가되었습니다.', 'success');
         renderAdminPage(app);
       } catch (err) {
@@ -1859,6 +1896,7 @@ window.deleteCategory = async function (catId) {
   if (!confirm('이 카테고리를 삭제하시겠습니까?')) return;
   try {
     await api(`/api/admin/categories/${catId}`, { method: 'DELETE' });
+    await refreshCategories();
     showToast('카테고리가 삭제되었습니다.');
     renderAdminPage(document.getElementById('app'));
   } catch (err) {
@@ -1878,11 +1916,13 @@ window.toggleBanUser = async function (userId) {
 
 // ==================== 모달 핸들러 ====================
 
-window.openWriteModal = function (defaultBoard = 'free') {
+window.openWriteModal = async function (defaultBoard = 'free') {
   if (!state.user) {
     showToast('글 작성을 위해 로그인해주세요.');
     return navigate('/login');
   }
+
+  await refreshCategories();
 
   writeState.postId = null;
   writeState.existingImages = [];

@@ -5,6 +5,7 @@ const bcrypt = require('bcrypt');
 const multer = require('multer');
 const { db } = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { deleteUploadedFiles } = require('../utils/uploads');
 
 const router = express.Router();
 
@@ -147,7 +148,8 @@ router.put('/profile', requireAuth, (req, res) => {
       return res.status(409).json({ error: '이미 사용 중인 닉네임입니다.' });
     }
 
-    let avatarUrl = req.user.avatar_url || '';
+    const oldAvatarUrl = req.user.avatar_url || '';
+    let avatarUrl = oldAvatarUrl;
     if (req.file) {
       avatarUrl = `/uploads/${req.file.filename}`;
     } else if (remove_avatar === '1' || remove_avatar === 'true') {
@@ -158,6 +160,10 @@ router.put('/profile', requireAuth, (req, res) => {
       UPDATE users SET nickname = ?, favorite_hobby = ?, avatar_url = ?
       WHERE id = ?
     `).run(cleanNickname, String(favorite_hobby).trim(), avatarUrl, req.user.id);
+
+    if (oldAvatarUrl && oldAvatarUrl !== avatarUrl) {
+      deleteUploadedFiles([oldAvatarUrl]);
+    }
 
     const updated = db.prepare(
       'SELECT id, email, nickname, favorite_hobby, avatar_url, role, is_banned, created_at FROM users WHERE id = ?'

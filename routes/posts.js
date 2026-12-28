@@ -5,6 +5,7 @@ const multer = require('multer');
 const { db } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { createNotification } = require('../utils/notifications');
+const { extractPostImageUrls, deleteUploadedFiles } = require('../utils/uploads');
 
 const router = express.Router();
 
@@ -264,11 +265,18 @@ router.put('/:id', requireAuth, (req, res) => {
     const catId = category_id && category_id !== '' ? Number(category_id) : null;
     const pinned = post.board_type === 'notice' && req.user.role === 'admin' && (is_pinned === '1' || is_pinned === 1 || is_pinned === true || is_pinned === 'true') ? 1 : 0;
 
+    const oldUrls = extractPostImageUrls(post);
+    const removedUrls = oldUrls.filter((u) => !finalImages.includes(u));
+
     db.prepare(`
       UPDATE posts
       SET category_id = ?, title = ?, content = ?, image_url = ?, images = ?, tags = ?, is_pinned = ?
       WHERE id = ?
     `).run(catId, title.trim(), content.trim(), imageUrl, imagesJson, String(tags).trim(), pinned, postId);
+
+    if (removedUrls.length > 0) {
+      deleteUploadedFiles(removedUrls);
+    }
 
     const updated = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
     res.json({ post: updated });
@@ -287,7 +295,9 @@ router.delete('/:id', requireAuth, (req, res) => {
     return res.status(403).json({ error: '삭제 권한이 없습니다.' });
   }
 
+  const urlsToDelete = extractPostImageUrls(post);
   db.prepare('DELETE FROM posts WHERE id = ?').run(postId);
+  deleteUploadedFiles(urlsToDelete);
   res.json({ ok: true });
 });
 

@@ -104,7 +104,7 @@ io.on('connection', (socket) => {
     `).run(rid, user.id, text);
 
     const saved = db.prepare(`
-      SELECT msg.*, u.nickname AS sender_nickname
+      SELECT msg.*, u.nickname AS sender_nickname, u.avatar_url AS sender_avatar_url
       FROM chat_messages msg
       JOIN users u ON msg.sender_id = u.id
       WHERE msg.id = ?
