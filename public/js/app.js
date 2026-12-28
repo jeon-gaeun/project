@@ -1883,7 +1883,7 @@ async function renderAdminPage(app) {
           </div>
           <div class="bg-white rounded-xl border border-slate-200 p-4">
             <p class="text-xs text-slate-500">취미 카테고리</p>
-            <p class="text-2xl font-extrabold mt-1">${stats.categoryCount}</p>
+            <p id="admin-cat-count" class="text-2xl font-extrabold mt-1">${stats.categoryCount}</p>
           </div>
         </div>
 
@@ -1951,19 +1951,11 @@ async function renderAdminPage(app) {
           <section class="bg-white rounded-2xl border border-slate-200 p-6">
             <h2 class="text-lg font-bold mb-4">🏷️ 취미 카테고리 관리</h2>
             <form id="admin-cat-form" class="flex gap-2 mb-4">
-              <input type="text" id="admin-cat-name" required placeholder="새 카테고리 이름" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              <input type="text" id="admin-cat-name" required autocomplete="off" placeholder="새 카테고리 이름" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
               <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold">추가</button>
             </form>
-            <div class="divide-y divide-slate-100">
-              ${state.categories
-                .map(
-                  (c) => `
-                <div class="flex items-center justify-between py-2.5">
-                  <span class="font-medium text-sm">${escapeHtml(c.name)}</span>
-                  <button type="button" onclick="deleteCategory(${c.id})" class="text-xs text-rose-600 hover:underline">삭제</button>
-                </div>`
-                )
-                .join('')}
+            <div id="admin-cat-list" class="divide-y divide-slate-100">
+              ${renderAdminCategoryItems()}
             </div>
           </section>
 
@@ -1996,16 +1988,18 @@ async function renderAdminPage(app) {
 
     document.getElementById('admin-cat-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const name = document.getElementById('admin-cat-name').value.trim();
+      const input = document.getElementById('admin-cat-name');
+      const name = input.value.trim();
       if (!name) return;
       try {
         await api('/api/admin/categories', {
           method: 'POST',
           body: JSON.stringify({ name })
         });
+        input.value = '';
         await refreshCategories();
+        updateAdminCategoryUI();
         showToast('카테고리가 추가되었습니다.', 'success');
-        renderAdminPage(app);
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -2013,6 +2007,25 @@ async function renderAdminPage(app) {
   } catch (err) {
     app.innerHTML = `<div class="p-8 text-rose-600">${escapeHtml(err.message)}</div>`;
   }
+}
+
+function renderAdminCategoryItems() {
+  return state.categories
+    .map(
+      (c) => `
+      <div class="flex items-center justify-between py-2.5">
+        <span class="font-medium text-sm">${escapeHtml(c.name)}</span>
+        <button type="button" onclick="deleteCategory(${c.id})" class="text-xs text-rose-600 hover:underline">삭제</button>
+      </div>`
+    )
+    .join('');
+}
+
+function updateAdminCategoryUI() {
+  const listEl = document.getElementById('admin-cat-list');
+  const countEl = document.getElementById('admin-cat-count');
+  if (listEl) listEl.innerHTML = renderAdminCategoryItems();
+  if (countEl) countEl.textContent = String(state.categories.length);
 }
 
 window.handleReport = async function (reportId, action) {
@@ -2033,8 +2046,8 @@ window.deleteCategory = async function (catId) {
   try {
     await api(`/api/admin/categories/${catId}`, { method: 'DELETE' });
     await refreshCategories();
+    updateAdminCategoryUI();
     showToast('카테고리가 삭제되었습니다.');
-    renderAdminPage(document.getElementById('app'));
   } catch (err) {
     showToast(err.message, 'error');
   }
