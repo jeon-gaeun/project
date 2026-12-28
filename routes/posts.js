@@ -24,17 +24,30 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 15 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowed = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
+    const allowed = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif', '.bmp'];
     const ext = path.extname(file.originalname).toLowerCase();
-    if (allowed.includes(ext)) {
+    if (allowed.includes(ext) || (file.mimetype && file.mimetype.startsWith('image/'))) {
       cb(null, true);
     } else {
       cb(new Error('이미지 파일(jpg, jpeg, png, gif, webp)만 업로드할 수 있습니다.'));
     }
   }
 });
+
+const uploadPostImages = upload.fields([
+  { name: 'images', maxCount: 4 },
+  { name: 'image', maxCount: 1 }
+]);
+
+function extractUploadedFiles(req) {
+  if (Array.isArray(req.files)) return req.files;
+  if (req.files && typeof req.files === 'object') {
+    return [...(req.files.images || []), ...(req.files.image || [])].slice(0, 4);
+  }
+  return req.file ? [req.file] : [];
+}
 
 // 게시글 목록 조회
 router.get('/', (req, res) => {
@@ -156,7 +169,7 @@ router.get('/:id', (req, res) => {
 
 // 게시글 작성 (최대 4장 이미지 업로드 지원)
 router.post('/', requireAuth, (req, res) => {
-  upload.array('images', 4)(req, res, (err) => {
+  uploadPostImages(req, res, (err) => {
     if (err) {
       return res.status(400).json({ error: err.message });
     }
@@ -176,7 +189,7 @@ router.post('/', requireAuth, (req, res) => {
       return res.status(400).json({ error: '제목과 내용을 입력해주세요.' });
     }
 
-    const uploadedUrls = (req.files || []).map((f) => `/uploads/${f.filename}`);
+    const uploadedUrls = extractUploadedFiles(req).map((f) => `/uploads/${f.filename}`);
 
     if (board_type === 'gallery' && uploadedUrls.length === 0) {
       return res.status(400).json({ error: '사진·작품 갤러리는 최소 1장 이상의 이미지 업로드가 필수입니다.' });
@@ -199,7 +212,7 @@ router.post('/', requireAuth, (req, res) => {
 
 // 게시글 수정
 router.put('/:id', requireAuth, (req, res) => {
-  upload.array('images', 4)(req, res, (err) => {
+  uploadPostImages(req, res, (err) => {
     if (err) {
       return res.status(400).json({ error: err.message });
     }
@@ -235,7 +248,7 @@ router.put('/:id', requireAuth, (req, res) => {
       }
     }
 
-    const newUrls = (req.files || []).map((f) => `/uploads/${f.filename}`);
+    const newUrls = extractUploadedFiles(req).map((f) => `/uploads/${f.filename}`);
     const finalImages = [...keptImages, ...newUrls].slice(0, 4);
 
     if (post.board_type === 'gallery' && finalImages.length === 0) {
