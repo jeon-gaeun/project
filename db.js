@@ -182,6 +182,15 @@ function runSafeMigrations() {
     db.exec("ALTER TABLE reports ADD COLUMN resolved_at DATETIME DEFAULT NULL");
   }
 
+  // 기존 '대상 삭제' 처리된 잔여 신고 및 임시 백업 데이터 정리
+  db.exec(`
+    DELETE FROM deleted_posts
+    WHERE original_post_id IN (
+      SELECT target_id FROM reports WHERE target_type = 'post' AND action_taken = '대상 삭제'
+    );
+    DELETE FROM reports WHERE action_taken = '대상 삭제';
+  `);
+
   const userCols = db.prepare("PRAGMA table_info(users)").all().map(c => c.name);
   if (!userCols.includes('favorite_hobbies')) {
     db.exec("ALTER TABLE users ADD COLUMN favorite_hobbies TEXT DEFAULT ''");
