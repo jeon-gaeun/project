@@ -281,7 +281,6 @@ async function loadNotifications() {
     const { notifications, unreadCount } = await api('/api/notifications');
     const badge = document.getElementById('notif-badge');
     if (unreadCount > 0) {
-      badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
       badge.classList.remove('hidden');
     } else {
       badge.classList.add('hidden');
@@ -539,18 +538,18 @@ async function loadPosts() {
         const bInfo = BOARD_LABELS[p.board_type] || BOARD_LABELS.free;
         const thumb = p.images && p.images.length > 0 ? p.images[0] : '';
         return `
-          <article class="post-card border border-slate-200 rounded-xl overflow-hidden hover:shadow-md transition bg-white flex flex-col cursor-pointer" data-id="${p.id}">
-            ${thumb ? `<div class="h-44 bg-slate-100 overflow-hidden"><img src="${escapeHtml(thumb)}" alt="썸네일" class="w-full h-full object-cover" /></div>` : ''}
-            <div class="p-4 flex-1 flex flex-col justify-between gap-3">
-              <div>
+          <article class="post-card h-[340px] border border-slate-200 rounded-xl overflow-hidden hover:shadow-md transition bg-white flex flex-col cursor-pointer" data-id="${p.id}">
+            ${thumb ? `<div class="h-44 shrink-0 bg-slate-100 overflow-hidden"><img src="${escapeHtml(thumb)}" alt="썸네일" class="w-full h-full object-cover" /></div>` : ''}
+            <div class="p-4 flex-1 min-h-0 flex flex-col justify-between gap-3">
+              <div class="min-h-0 overflow-hidden">
                 <div class="flex items-center flex-wrap gap-1.5 mb-2">
                   ${p.is_pinned ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded bg-rose-600 text-white">고정</span>` : ''}
                   <span class="px-2 py-0.5 text-[11px] font-semibold rounded ${bInfo.badge}">${bInfo.label}</span>
                   ${p.category_name ? `<span class="px-2 py-0.5 text-[11px] rounded bg-indigo-50 text-indigo-700">${escapeHtml(p.category_icon || '')} ${escapeHtml(p.category_name)}</span>` : ''}
                   ${p.board_type === 'qna' && p.accepted_comment_id ? `<span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white">채택완료</span>` : ''}
                 </div>
-                <h3 class="font-bold text-slate-900 text-base line-clamp-2 mb-1">${escapeHtml(p.title)}</h3>
-                <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(p.content)}</p>
+                <h3 class="font-bold text-slate-900 text-base ${thumb ? 'line-clamp-1' : 'line-clamp-2'} mb-1">${escapeHtml(p.title)}</h3>
+                <p class="text-xs text-slate-500 ${thumb ? 'line-clamp-2' : 'line-clamp-3'}">${escapeHtml(p.content)}</p>
               </div>
 
               <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
