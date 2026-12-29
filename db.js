@@ -149,6 +149,21 @@ function initDb() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS deleted_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      original_post_id INTEGER NOT NULL,
+      user_id INTEGER,
+      author_nickname TEXT DEFAULT '',
+      board_type TEXT DEFAULT 'free',
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      images TEXT DEFAULT '[]',
+      deleted_by INTEGER DEFAULT NULL,
+      deleted_reason TEXT DEFAULT '',
+      created_at DATETIME,
+      deleted_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   runSafeMigrations();
@@ -274,5 +289,33 @@ function seedData() {
 }
 
 initDb();
+
+db.archivePostBeforeDelete = function archivePostBeforeDelete(postId, deletedBy = null, reason = '') {
+  const post = db.prepare(`
+    SELECT p.*, u.nickname as author_nickname
+    FROM posts p
+    LEFT JOIN users u ON p.user_id = u.id
+    WHERE p.id = ?
+  `).get(postId);
+  if (!post) return null;
+
+  db.prepare(`
+    INSERT INTO deleted_posts (
+      original_post_id, user_id, author_nickname, board_type, title, content, images, deleted_by, deleted_reason, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    post.id,
+    post.user_id,
+    post.author_nickname || '알 수 없음',
+    post.board_type || 'free',
+    post.title,
+    post.content,
+    post.images || '[]',
+    deletedBy,
+    reason,
+    post.created_at
+  );
+  return post;
+};
 
 module.exports = db;

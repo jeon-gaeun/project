@@ -315,7 +315,8 @@ router.delete('/:id', requireAuth, (req, res) => {
     return res.status(403).json({ error: '삭제 권한이 없습니다.' });
   }
 
-  deleteUploadedFiles(parseImages(post.images));
+  const reason = req.user.id === post.user_id ? '작성자 삭제' : '관리자 삭제';
+  db.archivePostBeforeDelete(postId, req.user.id, reason);
   db.prepare('DELETE FROM posts WHERE id = ?').run(postId);
   res.json({ ok: true });
 });

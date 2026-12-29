@@ -1736,11 +1736,12 @@ async function renderAdminPage() {
   }
 
   const prevScrollY = window.scrollY;
-  const [{ stats }, { reports }, { users }, { categories }] = await Promise.all([
+  const [{ stats }, { reports }, { users }, { categories }, { deletedPosts }] = await Promise.all([
     api('/api/admin/stats'),
     api('/api/admin/reports'),
     api('/api/admin/users'),
-    api('/api/categories')
+    api('/api/categories'),
+    api('/api/admin/deleted-posts')
   ]);
   state.categories = categories;
 
@@ -1764,11 +1765,19 @@ async function renderAdminPage() {
             ${reports.map(r => `
               <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="space-y-1">
-                  <div class="flex items-center gap-2 text-xs">
+                  <div class="flex items-center gap-2 text-xs flex-wrap">
                     <span class="px-2 py-0.5 rounded font-semibold ${r.status === 'pending' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}">${r.status === 'pending' ? '대기중' : r.action_taken || r.status}</span>
                     <span class="font-semibold">${escapeHtml(r.target_summary)}</span>
+                    ${r.deleted_post ? `<button type="button" class="toggle-report-deleted-btn text-indigo-600 hover:underline font-medium" data-id="${r.id}">삭제된 글 내용 보기</button>` : ''}
                   </div>
                   <p class="text-xs text-slate-600">사유: ${escapeHtml(r.reason)} (신고자: ${escapeHtml(r.reporter_nickname)})</p>
+                  ${r.deleted_post ? `
+                    <div id="report-deleted-box-${r.id}" class="hidden mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                      <div class="font-bold text-slate-800">${escapeHtml(r.deleted_post.title)}</div>
+                      <div class="text-slate-600 whitespace-pre-wrap">${escapeHtml(r.deleted_post.content)}</div>
+                      <div class="text-[11px] text-slate-400">삭제 사유: ${escapeHtml(r.deleted_post.deleted_reason || '없음')} · 삭제일: ${formatDate(r.deleted_post.deleted_at)}</div>
+                    </div>
+                  ` : ''}
                 </div>
                 ${r.status === 'pending' ? `
                   <div class="flex gap-1.5 shrink-0">
@@ -1800,6 +1809,36 @@ async function renderAdminPage() {
             </div>
           `).join('')}
         </div>
+      </section>
+
+      <!-- 삭제된 게시글 보관함 (관리자 전용) -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <h2 class="font-bold text-base">삭제된 게시글 보관함 (${deletedPosts.length})</h2>
+        ${deletedPosts.length ? `
+          <div class="divide-y divide-slate-100">
+            ${deletedPosts.map(dp => `
+              <div class="py-3 space-y-2">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(dp.title)}</div>
+                    <div class="text-xs text-slate-500 mt-0.5">
+                      작성자: ${escapeHtml(dp.author_nickname)} · 삭제 사유: ${escapeHtml(dp.deleted_reason || '기록 없음')} · 삭제일: ${formatDate(dp.deleted_at)}
+                    </div>
+                  </div>
+                  <button type="button" class="toggle-deleted-post-btn px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium shrink-0" data-id="${dp.id}">내용 보기</button>
+                </div>
+                <div id="deleted-post-detail-${dp.id}" class="hidden p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                  <div class="text-slate-700 whitespace-pre-wrap">${escapeHtml(dp.content)}</div>
+                  ${dp.images && dp.images.length ? `
+                    <div class="flex gap-2 overflow-x-auto pt-1">
+                      ${dp.images.map(img => `<img src="${escapeHtml(img)}" class="w-20 h-20 rounded-lg object-cover border border-slate-200 shrink-0" />`).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<p class="text-xs text-slate-400">삭제된 게시글이 없습니다.</p>`}
       </section>
 
       <!-- 회원 관리 -->
@@ -1837,14 +1876,32 @@ async function renderAdminPage() {
 
   window.scrollTo(0, prevScrollY);
 
+  app.querySelectorAll('.toggle-report-deleted-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const box = document.getElementById(`report-deleted-box-${btn.dataset.id}`);
+      if (box) box.classList.toggle('hidden');
+    });
+  });
+
+  app.querySelectorAll('.toggle-deleted-post-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const box = document.getElementById(`deleted-post-detail-${btn.dataset.id}`);
+      if (box) box.classList.toggle('hidden');
+    });
+  });
+
   app.querySelectorAll('.resolve-report-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      await api(`/api/admin/reports/${btn.dataset.id}/resolve`, {
-        method: 'POST',
-        body: { action: btn.dataset.action }
-      });
-      showToast('신고가 처리되었습니다.');
-      renderAdminPage();
+      try {
+        await api(`/api/admin/reports/${btn.dataset.id}/resolve`, {
+          method: 'POST',
+          body: { action: btn.dataset.action }
+        });
+        showToast('신고가 처리되었습니다.', 'success');
+        renderAdminPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     });
   });
 

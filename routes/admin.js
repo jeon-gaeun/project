@@ -31,10 +31,20 @@ router.get('/reports', (req, res) => {
   const enriched = reports.map(r => {
     let targetSummary = '';
     let targetUserId = null;
+    let deletedPost = null;
     if (r.target_type === 'post') {
       const p = db.prepare('SELECT p.title, p.user_id, u.nickname FROM posts p JOIN users u ON p.user_id = u.id WHERE p.id = ?').get(r.target_id);
-      targetSummary = p ? `[게시글] ${p.title} (작성자: ${p.nickname})` : '(삭제된 게시글)';
-      targetUserId = p ? p.user_id : null;
+      if (p) {
+        targetSummary = `[게시글] ${p.title} (작성자: ${p.nickname})`;
+        targetUserId = p.user_id;
+      } else {
+        const dp = db.prepare('SELECT * FROM deleted_posts WHERE original_post_id = ? ORDER BY id DESC LIMIT 1').get(r.target_id);
+        targetSummary = dp
+          ? `[삭제된 게시글] ${dp.title} (작성자: ${dp.author_nickname})`
+          : '(삭제된 게시글)';
+        targetUserId = dp ? dp.user_id : null;
+        deletedPost = dp || null;
+      }
     } else if (r.target_type === 'comment') {
       const c = db.prepare('SELECT c.content, c.user_id, u.nickname FROM comments c JOIN users u ON c.user_id = u.id WHERE c.id = ?').get(r.target_id);
       targetSummary = c ? `[댓글] ${c.content.slice(0, 60)} (작성자: ${c.nickname})` : '(삭제된 댓글)';
@@ -44,7 +54,7 @@ router.get('/reports', (req, res) => {
       targetSummary = usr ? `[회원] ${usr.nickname}` : '(탈퇴/삭제된 회원)';
       targetUserId = usr ? usr.id : null;
     }
-    return { ...r, target_summary: targetSummary, target_user_id: targetUserId };
+    return { ...r, target_summary: targetSummary, target_user_id: targetUserId, deleted_post: deletedPost };
   });
 
   res.json({ reports: enriched });
@@ -66,11 +76,9 @@ router.post('/reports/:id/resolve', (req, res) => {
 
   if (action === 'delete_target') {
     if (report.target_type === 'post') {
-      const post = db.prepare('SELECT images FROM posts WHERE id = ?').get(report.target_id);
+      const post = db.prepare('SELECT id FROM posts WHERE id = ?').get(report.target_id);
       if (post) {
-        try {
-          deleteUploadedFiles(JSON.parse(post.images || '[]'));
-        } catch {}
+        db.archivePostBeforeDelete(report.target_id, req.user.id, `신고 처리 삭제 (${report.reason})`);
         db.prepare('DELETE FROM posts WHERE id = ?').run(report.target_id);
       }
     } else if (report.target_type === 'comment') {
@@ -112,6 +120,28 @@ router.post('/reports/:id/resolve', (req, res) => {
   }
 
   res.status(400).json({ error: '올바르지 않은 처리 방식입니다.' });
+});
+
+router.get('/deleted-posts', (req, res) => {
+  const rows = db.prepare(`
+    SELECT dp.*, u.nickname as deleted_by_nickname
+    FROM deleted_posts dp
+    LEFT JOIN users u ON dp.deleted_by = u.id
+    ORDER BY dp.deleted_at DESC, dp.id DESC
+    LIMIT 100
+  `).all();
+  res.json({
+    deletedPosts: rows.map(p => ({
+      ...p,
+      images: (() => {
+        try {
+          return JSON.parse(p.images || '[]');
+        } catch {
+          return [];
+        }
+      })()
+    }))
+  });
 });
 
 router.get('/users', (req, res) => {
