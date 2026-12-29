@@ -203,13 +203,13 @@ html.dark .accept-comment-btn.bg-slate-200 {
   color: #fda4af !important;
 }
 
-/* 다크 모드: 상단 관리자 버튼 (밝은 보라색) */
+/* 다크 모드: 상단 관리자 버튼 (2번: 딥 바이올렛) */
 html.dark #nav-admin,
 html.dark #mobile-nav-admin {
-  color: #c084fc !important;
+  color: #c4b5fd !important;
 }
 
 html.dark #nav-admin:hover,
 html.dark #mobile-nav-admin:hover {
-  background-color: rgba(192, 132, 252, 0.14) !important;
+  background-color: rgba(196, 181, 253, 0.14) !important;
 }
