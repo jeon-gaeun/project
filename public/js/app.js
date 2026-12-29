@@ -1307,7 +1307,7 @@ function renderChatRoomHeader() {
       <h3 class="font-bold text-sm truncate">${escapeHtml(title)}</h3>
     </div>
     <div class="flex items-center gap-2 relative">
-      <button id="chat-members-btn" type="button" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg">👥 ${state.chat.members.length}</button>
+      ${room.type === 'group' ? `<button id="chat-members-btn" type="button" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg">👥 ${state.chat.members.length}</button>` : ''}
       ${otherUser ? `
         <button id="chat-dm-block-btn" type="button" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg">차단</button>
         <button id="chat-dm-report-btn" type="button" class="px-2.5 py-1 text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg">신고</button>
@@ -1335,9 +1335,12 @@ function renderChatRoomHeader() {
     document.getElementById('chat-main').classList.add('hidden');
   });
 
-  document.getElementById('chat-members-btn').addEventListener('click', () => {
-    document.getElementById('chat-members-popover').classList.toggle('hidden');
-  });
+  const membersBtn = document.getElementById('chat-members-btn');
+  if (membersBtn) {
+    membersBtn.addEventListener('click', () => {
+      document.getElementById('chat-members-popover').classList.toggle('hidden');
+    });
+  }
 
   const dmBlockBtn = document.getElementById('chat-dm-block-btn');
   if (dmBlockBtn && otherUser) {
