@@ -316,7 +316,7 @@ async function loadNotifications() {
 
 /* ================= Router ================= */
 function navigate(path) {
-  if (window.location.pathname !== path) {
+  if (window.location.pathname + window.location.search !== path) {
     history.pushState(null, '', path);
   }
   renderRoute();
@@ -992,8 +992,9 @@ async function renderChatPage() {
   }
 
   const roomIdParam = new URLSearchParams(window.location.search).get('roomId');
-  if (roomIdParam) {
-    state.chat.activeRoomId = parseInt(roomIdParam, 10);
+  const targetRoomId = roomIdParam ? parseInt(roomIdParam, 10) : null;
+  if (targetRoomId) {
+    state.chat.activeRoomId = targetRoomId;
     state.chat.mobileShowChat = true;
   }
 
@@ -1076,7 +1077,12 @@ async function renderChatPage() {
     input.value = '';
   });
 
-  await loadChatRooms(true);
+  await loadChatRooms(!targetRoomId);
+  if (targetRoomId) {
+    await selectChatRoom(targetRoomId);
+  } else if (state.chat.activeRoomId) {
+    await selectChatRoom(state.chat.activeRoomId);
+  }
 }
 
 async function loadChatRooms(autoSelectFirst = false) {
