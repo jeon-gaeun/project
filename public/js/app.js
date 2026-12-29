@@ -377,7 +377,7 @@ async function renderBoardPage() {
     `<button type="button" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${!f.category_id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}" data-cat="">전체 취미</button>`,
     ...state.categories.map(c => `
       <button type="button" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${String(f.category_id) === String(c.id) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}" data-cat="${c.id}">
-        ${escapeHtml(c.icon)} ${escapeHtml(c.name)}
+        ${escapeHtml(c.name)}
       </button>
     `)
   ].join('');
@@ -566,7 +566,7 @@ async function loadPosts() {
                 <div class="flex items-center gap-1.5 mb-1 overflow-hidden">
                   ${p.is_pinned ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded bg-rose-600 text-white shrink-0">고정</span>` : ''}
                   <span class="px-2 py-0.5 text-[11px] font-semibold rounded shrink-0 ${bInfo.badge}">${bInfo.label}</span>
-                  ${p.category_name ? `<span class="px-2 py-0.5 text-[11px] rounded bg-indigo-50 text-indigo-700 truncate">${escapeHtml(p.category_icon || '')} ${escapeHtml(p.category_name)}</span>` : ''}
+                  ${p.category_name ? `<span class="px-2 py-0.5 text-[11px] rounded bg-indigo-50 text-indigo-700 truncate">${escapeHtml(p.category_name)}</span>` : ''}
                   ${p.board_type === 'qna' && p.accepted_comment_id ? `<span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white shrink-0">채택완료</span>` : ''}
                 </div>
                 <h3 class="font-extrabold text-slate-900 text-base truncate">${escapeHtml(p.title)}</h3>
@@ -714,7 +714,7 @@ async function renderPostDetailPage(postId) {
           <div class="space-y-3 border-b border-slate-100 pb-4">
             <div class="flex flex-wrap items-center gap-2">
               <span class="px-2.5 py-0.5 text-xs font-semibold rounded ${bInfo.badge}">${bInfo.label}</span>
-              ${post.category_name ? `<span class="px-2.5 py-0.5 text-xs rounded bg-indigo-50 text-indigo-700">${escapeHtml(post.category_icon || '')} ${escapeHtml(post.category_name)}</span>` : ''}
+              ${post.category_name ? `<span class="px-2.5 py-0.5 text-xs rounded bg-indigo-50 text-indigo-700">${escapeHtml(post.category_name)}</span>` : ''}
             </div>
             <h1 class="text-2xl font-extrabold text-slate-900">${escapeHtml(post.title)}</h1>
             <div class="flex items-center justify-between text-xs text-slate-500">
@@ -995,7 +995,7 @@ function openPostModal(editPost = null, options = {}) {
   state.postModalNoticeMode = isNoticeMode;
 
   catSelect.innerHTML = `<option value="">카테고리 선택 안함</option>` + state.categories.map(c =>
-    `<option value="${c.id}">${escapeHtml(c.icon)} ${escapeHtml(c.name)}</option>`
+    `<option value="${c.id}">${escapeHtml(c.name)}</option>`
   ).join('');
 
   state.postFormImages = { existing: [], newFiles: [] };
@@ -1795,7 +1795,7 @@ async function renderAdminPage() {
         <div class="flex flex-wrap gap-2">
           ${categories.map(c => `
             <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-              <span>${escapeHtml(c.icon)} ${escapeHtml(c.name)}</span>
+              <span>${escapeHtml(c.name)}</span>
               <button type="button" class="del-cat-btn text-rose-500 hover:text-rose-700 font-bold" data-id="${c.id}">&times;</button>
             </div>
           `).join('')}
