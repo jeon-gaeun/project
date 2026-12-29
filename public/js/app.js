@@ -886,6 +886,7 @@ function openPostModal(editPost = null, options = {}) {
   const form = document.getElementById('post-form');
   const titleEl = document.getElementById('post-modal-title');
   const boardField = document.getElementById('post-board-field');
+  const categoryField = document.getElementById('post-category-field');
   const catSelect = document.getElementById('post-category-select');
   const isNoticeMode = Boolean(options.isNotice || (editPost && editPost.board_type === 'notice'));
 
@@ -916,6 +917,10 @@ function openPostModal(editPost = null, options = {}) {
   }
 
   boardField.classList.toggle('hidden', isNoticeMode);
+  categoryField.classList.toggle('hidden', isNoticeMode);
+  if (isNoticeMode) {
+    form.category_id.value = '';
+  }
 
   renderPostImagePreviews();
   openModal('post-modal');
