@@ -135,9 +135,8 @@ html.dark #theme-toggle-btn {
   color: #fbbf24;
 }
 
-/* 1번 조합: 다크 모드 로고(#818CF8) 및 + 새 글 쓰기 버튼(#FFFFFF) */
-html.dark header a[data-link].text-indigo-600,
-html.dark .text-indigo-600 {
+/* 다크 모드 로고 및 + 새 글 쓰기 버튼 (1번: 라이트 인디고 + 화이트) */
+html.dark header a[data-link].text-indigo-600 {
   color: #818cf8 !important;
 }
 
