@@ -331,6 +331,9 @@ async function renderRoute() {
     await renderPostDetailPage(id);
   } else if (path === '/chat') {
     await renderChatPage();
+  } else if (path.startsWith('/users/')) {
+    const id = parseInt(path.split('/')[2], 10);
+    await renderUserProfilePage(id);
   } else if (path === '/mypage') {
     await renderMyPage();
   } else if (path === '/admin') {
@@ -1287,7 +1290,7 @@ function renderChatMessages() {
     const canDelete = isMine || state.user.role === 'admin';
     return `
       <div class="flex ${isMine ? 'justify-end' : 'justify-start'} gap-2 group">
-        ${!isMine ? renderAvatar(m.sender_avatar, m.sender_nickname, 'w-8 h-8 text-xs mt-1') : ''}
+        ${!isMine ? `<button type="button" class="chat-avatar-btn shrink-0 self-start rounded-full hover:opacity-80 transition cursor-pointer" data-user-id="${m.user_id}" title="${escapeHtml(m.sender_nickname)} 프로필 보기">${renderAvatar(m.sender_avatar, m.sender_nickname, 'w-8 h-8 text-xs mt-1')}</button>` : ''}
         <div class="max-w-[75%] flex flex-col ${isMine ? 'items-end' : 'items-start'}">
           ${!isMine ? `<span class="text-[11px] text-slate-500 mb-0.5">${escapeHtml(m.sender_nickname)}</span>` : ''}
           <div class="flex items-end gap-1.5 ${isMine ? 'flex-row-reverse' : ''}">
@@ -1300,6 +1303,12 @@ function renderChatMessages() {
     `;
   }).join('');
 
+  el.querySelectorAll('.chat-avatar-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      navigate(`/users/${btn.dataset.userId}`);
+    });
+  });
+
   el.querySelectorAll('.delete-msg-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       await api(`/api/chat/messages/${btn.dataset.id}`, { method: 'DELETE' });
@@ -1310,6 +1319,117 @@ function renderChatMessages() {
 function scrollChatToBottom() {
   const el = document.getElementById('chat-messages');
   if (el) el.scrollTop = el.scrollHeight;
+}
+
+/* ================= User Public Profile Page ================= */
+async function renderUserProfilePage(userId) {
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="py-12 text-center text-slate-400 text-sm">프로필을 불러오는 중...</div>`;
+
+  try {
+    const { user, posts } = await api(`/api/auth/users/${userId}`);
+    const isMe = state.user && state.user.id === user.id;
+
+    app.innerHTML = `
+      <div class="max-w-4xl mx-auto space-y-5">
+        <div>
+          <button type="button" id="profile-back-btn" class="text-sm text-slate-600 hover:text-indigo-600 font-medium">&larr; 뒤로가기</button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            ${renderAvatar(user.avatar_url, user.nickname, 'w-16 h-16 text-xl')}
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <h1 class="text-xl font-bold text-slate-900">${escapeHtml(user.nickname)}</h1>
+                ${user.role === 'admin' ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded bg-amber-100 text-amber-700">관리자</span>` : ''}
+              </div>
+              <p class="text-xs text-slate-500">관심 취미: ${escapeHtml(user.favorite_hobbies || '등록된 취미 없음')}</p>
+              <p class="text-[11px] text-slate-400">가입일: ${formatDate(user.created_at)}</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            ${isMe ? `
+              <button type="button" id="go-mypage-edit-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold">내 프로필 수정</button>
+            ` : `
+              <button type="button" id="profile-dm-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold">💬 1:1 채팅</button>
+              <button type="button" id="profile-report-btn" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium">🚨 신고</button>
+              <button type="button" id="profile-block-btn" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-medium">🚫 차단</button>
+            `}
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+          <h2 class="text-base font-bold text-slate-900">작성한 글 (${posts.length})</h2>
+          ${posts.length ? `
+            <div class="divide-y divide-slate-100">
+              ${posts.map(p => `
+                <div class="user-post-row py-3 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 px-2 -mx-2 rounded-lg transition" data-id="${p.id}">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(p.title)}</div>
+                    <div class="text-xs text-slate-400 mt-0.5">${formatDate(p.created_at)} · ❤️ ${p.like_count} · 💬 ${p.comment_count} · 👁️ ${p.views}</div>
+                  </div>
+                  <span class="text-xs text-indigo-600 shrink-0">보기 &rarr;</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p class="text-sm text-slate-400 py-8 text-center">작성한 게시글이 없습니다.</p>`}
+        </div>
+      </div>
+    `;
+
+    document.getElementById('profile-back-btn').addEventListener('click', () => history.back());
+
+    const editBtn = document.getElementById('go-mypage-edit-btn');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => {
+        state.mypageTab = 'profile';
+        navigate('/mypage');
+      });
+    }
+
+    const dmBtn = document.getElementById('profile-dm-btn');
+    if (dmBtn) {
+      dmBtn.addEventListener('click', async () => {
+        if (!state.user) return openAuthModal('login');
+        try {
+          const { roomId } = await api('/api/chat/dm', { method: 'POST', body: { target_user_id: user.id } });
+          state.chat.activeRoomId = roomId;
+          state.chat.mobileShowChat = true;
+          navigate('/chat');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    const reportBtn = document.getElementById('profile-report-btn');
+    if (reportBtn) {
+      reportBtn.addEventListener('click', () => openReportModal('user', user.id, user.nickname));
+    }
+
+    const blockBtn = document.getElementById('profile-block-btn');
+    if (blockBtn) {
+      blockBtn.addEventListener('click', async () => {
+        if (!state.user) return openAuthModal('login');
+        if (!confirm(`${user.nickname}님을 차단하시겠습니까?`)) return;
+        try {
+          await api(`/api/blocks/${user.id}`, { method: 'POST' });
+          showToast(`${user.nickname}님을 차단했습니다.`, 'info');
+          navigate('/chat');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    app.querySelectorAll('.user-post-row').forEach(row => {
+      row.addEventListener('click', () => navigate(`/posts/${row.dataset.id}`));
+    });
+  } catch (err) {
+    app.innerHTML = `<div class="py-12 text-center text-rose-500 text-sm">${escapeHtml(err.message)}</div>`;
+  }
 }
 
 /* ================= 4. MyPage ================= */

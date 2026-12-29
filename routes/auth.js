@@ -192,6 +192,37 @@ router.get('/users/search', requireAuth, (req, res) => {
   res.json({ users });
 });
 
+router.get('/users/:id', (req, res) => {
+  const userId = parseInt(req.params.id, 10);
+  if (!userId) {
+    return res.status(400).json({ error: '올바른 사용자 ID가 아닙니다.' });
+  }
+
+  const user = db.prepare(`
+    SELECT id, nickname, role, avatar_url, favorite_hobbies, created_at
+    FROM users
+    WHERE id = ?
+  `).get(userId);
+
+  if (!user) {
+    return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
+  }
+
+  const posts = db.prepare(`
+    SELECT p.id, p.title, p.board_type, p.views, p.created_at,
+      c.name as category_name, c.icon as category_icon,
+      (SELECT COUNT(*) FROM post_likes WHERE post_id = p.id) as like_count,
+      (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count
+    FROM posts p
+    LEFT JOIN categories c ON p.category_id = c.id
+    WHERE p.user_id = ? AND p.board_type != 'notice'
+    ORDER BY p.created_at DESC
+    LIMIT 30
+  `).all(userId);
+
+  res.json({ user, posts });
+});
+
 router.get('/my-activity', requireAuth, (req, res) => {
   const myPosts = db.prepare(`
     SELECT p.*, c.name as category_name, c.icon as category_icon,
