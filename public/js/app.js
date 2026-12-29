@@ -355,12 +355,9 @@ async function renderBoardPage() {
     `)
   ].join('');
 
-  if (f.board_type === 'notice') {
-    f.board_type = '';
-  }
-
   const boardTabs = [
     { key: '', label: '전체' },
+    { key: 'notice', label: '공지사항' },
     { key: 'free', label: '자유게시판' },
     { key: 'gallery', label: '사진·작품 갤러리' },
     { key: 'qna', label: 'Q&A' }
@@ -392,13 +389,6 @@ async function renderBoardPage() {
 
       <!-- 취미 카테고리 필터 -->
       <div class="flex flex-wrap gap-2">${categoryPills}</div>
-
-      <!-- 공지사항 칸 -->
-      <div id="notice-section" class="bg-white rounded-xl border border-slate-200 px-4 py-1.5">
-        <div id="notice-list" class="divide-y divide-slate-100 text-sm">
-          <div class="py-1.5 text-xs text-slate-400">불러오는 중...</div>
-        </div>
-      </div>
 
       <!-- 게시판 탭 + 검색/정렬 -->
       <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
@@ -467,36 +457,7 @@ async function renderBoardPage() {
     loadPosts();
   });
 
-  await Promise.all([loadNotices(), loadPosts()]);
-}
-
-async function loadNotices() {
-  const sectionEl = document.getElementById('notice-section');
-  const noticeEl = document.getElementById('notice-list');
-  if (!noticeEl || !sectionEl) return;
-  try {
-    const { posts } = await api('/api/posts?board_type=notice&page=1');
-    if (!posts.length) {
-      sectionEl.classList.add('hidden');
-      return;
-    }
-    sectionEl.classList.remove('hidden');
-    noticeEl.innerHTML = posts.slice(0, 5).map(n => `
-      <div class="notice-item py-1.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 px-2 -mx-2 rounded-lg transition" data-id="${n.id}">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="px-2 py-0.5 text-[11px] font-bold rounded bg-rose-600 text-white shrink-0">공지</span>
-          <span class="font-semibold text-slate-800 truncate">${escapeHtml(n.title)}</span>
-        </div>
-        <span class="text-xs text-slate-400 shrink-0">${formatDate(n.created_at)}</span>
-      </div>
-    `).join('');
-
-    noticeEl.querySelectorAll('.notice-item').forEach(el => {
-      el.addEventListener('click', () => navigate(`/posts/${el.dataset.id}`));
-    });
-  } catch (err) {
-    noticeEl.innerHTML = `<div class="py-2 text-xs text-rose-500">공지사항을 불러오지 못했습니다.</div>`;
-  }
+  await loadPosts();
 }
 
 async function loadPosts() {
@@ -889,6 +850,7 @@ function openPostModal(editPost = null, options = {}) {
   const categoryField = document.getElementById('post-category-field');
   const catSelect = document.getElementById('post-category-select');
   const isNoticeMode = Boolean(options.isNotice || (editPost && editPost.board_type === 'notice'));
+  state.isNoticeMode = isNoticeMode;
 
   catSelect.innerHTML = `<option value="">카테고리 선택 안함</option>` + state.categories.map(c =>
     `<option value="${c.id}">${escapeHtml(c.icon)} ${escapeHtml(c.name)}</option>`
@@ -900,7 +862,6 @@ function openPostModal(editPost = null, options = {}) {
   if (editPost) {
     titleEl.textContent = isNoticeMode ? '📢 공지사항 수정' : '게시글 수정';
     form.post_id.value = editPost.id;
-    form.is_notice_mode.value = isNoticeMode ? '1' : '';
     if (!isNoticeMode) {
       form.board_type.value = editPost.board_type;
     }
@@ -912,12 +873,11 @@ function openPostModal(editPost = null, options = {}) {
     titleEl.textContent = isNoticeMode ? '📢 공지사항 등록' : '새 게시글 작성';
     form.reset();
     form.post_id.value = '';
-    form.is_notice_mode.value = isNoticeMode ? '1' : '';
     form.board_type.value = 'free';
   }
 
-  boardField.classList.toggle('hidden', isNoticeMode);
-  categoryField.classList.toggle('hidden', isNoticeMode);
+  if (boardField) boardField.classList.toggle('hidden', isNoticeMode);
+  if (categoryField) categoryField.classList.toggle('hidden', isNoticeMode);
   if (isNoticeMode) {
     form.category_id.value = '';
   }
@@ -1759,10 +1719,10 @@ function bindGlobalEvents() {
     e.preventDefault();
     const form = e.target;
     const postId = form.post_id.value;
-    const boardType = form.is_notice_mode.value === '1' ? 'notice' : form.board_type.value;
+    const boardType = state.isNoticeMode ? 'notice' : form.board_type.value;
     const fd = new FormData();
     fd.append('board_type', boardType);
-    fd.append('category_id', form.category_id.value);
+    fd.append('category_id', state.isNoticeMode ? '' : form.category_id.value);
     fd.append('title', form.title.value.trim());
     fd.append('content', form.content.value.trim());
 
