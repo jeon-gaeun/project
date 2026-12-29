@@ -78,8 +78,8 @@ router.get('/', (req, res) => {
     const totalPages = Math.max(1, Math.ceil(total / limit));
 
     const orderBy = sort === 'popular'
-      ? 'like_count DESC, p.views DESC, p.created_at DESC'
-      : 'p.created_at DESC';
+      ? 'p.is_pinned DESC, like_count DESC, p.views DESC, p.created_at DESC'
+      : 'p.is_pinned DESC, p.created_at DESC';
 
     const userIdParam = req.user ? req.user.id : -1;
     const rows = db.prepare(`
