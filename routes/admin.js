@@ -1,80 +1,75 @@
 const express = require('express');
 const db = require('../db');
 const { requireAdmin } = require('../middleware/auth');
-const { deleteUploadFiles } = require('../utils/uploads');
+const { deleteUploadedFiles } = require('../utils/uploads');
 
 const router = express.Router();
 
 router.use(requireAdmin);
 
-router.get('/stats', (_req, res) => {
-  const counts = {
-    users: db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt,
-    posts: db.prepare('SELECT COUNT(*) AS cnt FROM posts').get().cnt,
-    comments: db.prepare('SELECT COUNT(*) AS cnt FROM comments').get().cnt,
-    pendingReports: db.prepare("SELECT COUNT(*) AS cnt FROM reports WHERE status = 'pending'").get().cnt,
-  };
+router.get('/stats', (req, res) => {
+  const users = db.prepare('SELECT COUNT(*) as cnt FROM users').get().cnt;
+  const posts = db.prepare('SELECT COUNT(*) as cnt FROM posts').get().cnt;
+  const comments = db.prepare('SELECT COUNT(*) as cnt FROM comments').get().cnt;
+  const pendingReports = db.prepare("SELECT COUNT(*) as cnt FROM reports WHERE status = 'pending'").get().cnt;
+  const chatRooms = db.prepare('SELECT COUNT(*) as cnt FROM chat_rooms').get().cnt;
 
-  const reports = db
-    .prepare(
-      `SELECT r.*, u.nickname AS reporter_nickname
-       FROM reports r
-       JOIN users u ON u.id = r.reporter_id
-       ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC
-       LIMIT 50`
-    )
-    .all();
+  res.json({
+    stats: { users, posts, comments, pendingReports, chatRooms }
+  });
+});
 
-  const enrichedReports = reports.map((r) => {
+router.get('/reports', (req, res) => {
+  const reports = db.prepare(`
+    SELECT r.*, u.nickname as reporter_nickname
+    FROM reports r
+    JOIN users u ON r.reporter_id = u.id
+    ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC
+    LIMIT 100
+  `).all();
+
+  const enriched = reports.map(r => {
     let targetSummary = '';
+    let targetUserId = null;
     if (r.target_type === 'post') {
-      const p = db.prepare('SELECT id, title, user_id FROM posts WHERE id = ?').get(r.target_id);
-      targetSummary = p ? `[게시글 #${p.id}] ${p.title}` : '[삭제된 게시글]';
+      const p = db.prepare('SELECT p.title, p.user_id, u.nickname FROM posts p JOIN users u ON p.user_id = u.id WHERE p.id = ?').get(r.target_id);
+      targetSummary = p ? `[게시글] ${p.title} (작성자: ${p.nickname})` : '(삭제된 게시글)';
+      targetUserId = p ? p.user_id : null;
     } else if (r.target_type === 'comment') {
-      const c = db.prepare('SELECT id, content, user_id FROM comments WHERE id = ?').get(r.target_id);
-      targetSummary = c ? `[댓글 #${c.id}] ${c.content.slice(0, 40)}` : '[삭제된 댓글]';
+      const c = db.prepare('SELECT c.content, c.user_id, u.nickname FROM comments c JOIN users u ON c.user_id = u.id WHERE c.id = ?').get(r.target_id);
+      targetSummary = c ? `[댓글] ${c.content.slice(0, 60)} (작성자: ${c.nickname})` : '(삭제된 댓글)';
+      targetUserId = c ? c.user_id : null;
     } else if (r.target_type === 'user') {
-      const targetUser = db.prepare('SELECT id, nickname FROM users WHERE id = ?').get(r.target_id);
-      targetSummary = targetUser ? `[회원 #${targetUser.id}] ${targetUser.nickname}` : '[탈퇴한 회원]';
+      const usr = db.prepare('SELECT id, nickname FROM users WHERE id = ?').get(r.target_id);
+      targetSummary = usr ? `[회원] ${usr.nickname}` : '(탈퇴/삭제된 회원)';
+      targetUserId = usr ? usr.id : null;
     }
-    return { ...r, targetSummary };
+    return { ...r, target_summary: targetSummary, target_user_id: targetUserId };
   });
 
-  const users = db
-    .prepare(
-      `SELECT id, email, nickname, role, is_suspended, suspended_until, created_at
-       FROM users
-       ORDER BY created_at DESC`
-    )
-    .all();
-
-  const categories = db
-    .prepare('SELECT id, name, slug, description, icon, sort_order FROM categories ORDER BY sort_order ASC, id ASC')
-    .all();
-
-  res.json({ counts, reports: enrichedReports, users, categories });
+  res.json({ reports: enriched });
 });
 
 router.post('/reports/:id/resolve', (req, res) => {
-  const reportId = Number(req.params.id);
-  const action = String(req.body.action || 'dismiss'); // 'delete' | 'suspend' | 'dismiss'
-  const days = Math.max(1, Number(req.body.days) || 7);
-  const adminNote = String(req.body.adminNote || '').trim();
-
+  const reportId = parseInt(req.params.id, 10);
+  const { action } = req.body; // 'delete_target' | 'suspend_user' | 'dismiss'
   const report = db.prepare('SELECT * FROM reports WHERE id = ?').get(reportId);
-  if (!report) {
-    return res.status(404).json({ error: '신고 내역을 찾을 수 없습니다.' });
+  if (!report) return res.status(404).json({ error: '신고 내역을 찾을 수 없습니다.' });
+
+  if (action === 'dismiss') {
+    db.prepare(`
+      UPDATE reports SET status = 'dismissed', action_taken = '반려됨', resolved_by = ?, resolved_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(req.user.id, reportId);
+    return res.json({ ok: true });
   }
 
-  let status = 'resolved';
-  if (action === 'dismiss') {
-    status = 'dismissed';
-  } else if (action === 'delete') {
+  if (action === 'delete_target') {
     if (report.target_type === 'post') {
-      const post = db.prepare('SELECT images_json FROM posts WHERE id = ?').get(report.target_id);
+      const post = db.prepare('SELECT images FROM posts WHERE id = ?').get(report.target_id);
       if (post) {
         try {
-          deleteUploadFiles(JSON.parse(post.images_json || '[]'));
+          deleteUploadedFiles(JSON.parse(post.images || '[]'));
         } catch {}
         db.prepare('DELETE FROM posts WHERE id = ?').run(report.target_id);
       }
@@ -82,98 +77,92 @@ router.post('/reports/:id/resolve', (req, res) => {
       db.prepare('UPDATE posts SET accepted_comment_id = NULL WHERE accepted_comment_id = ?').run(report.target_id);
       db.prepare('DELETE FROM comments WHERE id = ?').run(report.target_id);
     }
-  } else if (action === 'suspend') {
+
+    db.prepare(`
+      UPDATE reports SET status = 'resolved', action_taken = '대상 삭제', resolved_by = ?, resolved_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(req.user.id, reportId);
+    return res.json({ ok: true });
+  }
+
+  if (action === 'suspend_user') {
     let targetUserId = null;
     if (report.target_type === 'user') {
       targetUserId = report.target_id;
     } else if (report.target_type === 'post') {
       const p = db.prepare('SELECT user_id FROM posts WHERE id = ?').get(report.target_id);
-      if (p) targetUserId = p.user_id;
+      targetUserId = p ? p.user_id : null;
     } else if (report.target_type === 'comment') {
       const c = db.prepare('SELECT user_id FROM comments WHERE id = ?').get(report.target_id);
-      if (c) targetUserId = c.user_id;
+      targetUserId = c ? c.user_id : null;
     }
 
     if (targetUserId && targetUserId !== req.user.id) {
-      const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 19)
-        .replace('T', ' ');
-      db.prepare('UPDATE users SET is_suspended = 1, suspended_until = ? WHERE id = ?').run(until, targetUserId);
+      db.prepare('UPDATE users SET is_suspended = 1, suspended_reason = ? WHERE id = ?').run(
+        `신고 처리에 따른 정지 (${report.reason})`,
+        targetUserId
+      );
     }
+
+    db.prepare(`
+      UPDATE reports SET status = 'resolved', action_taken = '회원 정지', resolved_by = ?, resolved_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(req.user.id, reportId);
+    return res.json({ ok: true });
   }
 
-  db.prepare(
-    `UPDATE reports
-     SET status = ?, admin_note = ?, resolved_by = ?, resolved_at = datetime('now', 'localtime')
-     WHERE id = ?`
-  ).run(status, adminNote, req.user.id, reportId);
+  res.status(400).json({ error: '올바르지 않은 처리 방식입니다.' });
+});
 
-  res.json({ ok: true });
+router.get('/users', (req, res) => {
+  const q = (req.query.q || '').trim();
+  const users = db.prepare(`
+    SELECT id, email, nickname, role, favorite_hobbies, is_suspended, suspended_reason, created_at
+    FROM users
+    WHERE email LIKE ? OR nickname LIKE ?
+    ORDER BY created_at DESC
+    LIMIT 100
+  `).all(`%${q}%`, `%${q}%`);
+  res.json({ users });
 });
 
 router.post('/users/:id/suspend', (req, res) => {
-  const targetId = Number(req.params.id);
-  const suspend = Boolean(req.body.suspend);
-  const days = Math.max(1, Number(req.body.days) || 7);
-
-  if (targetId === req.user.id) {
+  const userId = parseInt(req.params.id, 10);
+  if (userId === req.user.id) {
     return res.status(400).json({ error: '본인 계정은 정지할 수 없습니다.' });
   }
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  if (!user) return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
 
-  const user = db.prepare('SELECT id, role FROM users WHERE id = ?').get(targetId);
-  if (!user) {
-    return res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
-  }
-  if (user.role === 'admin') {
-    return res.status(400).json({ error: '관리자 계정은 정지할 수 없습니다.' });
-  }
+  const nextSuspended = user.is_suspended ? 0 : 1;
+  const reason = nextSuspended ? (req.body.reason || '관리자 직권 정지') : '';
+  db.prepare('UPDATE users SET is_suspended = ?, suspended_reason = ? WHERE id = ?').run(nextSuspended, reason, userId);
 
-  if (suspend) {
-    const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 19)
-      .replace('T', ' ');
-    db.prepare('UPDATE users SET is_suspended = 1, suspended_until = ? WHERE id = ?').run(until, targetId);
-  } else {
-    db.prepare('UPDATE users SET is_suspended = 0, suspended_until = NULL WHERE id = ?').run(targetId);
-  }
-
-  res.json({ ok: true });
+  res.json({ is_suspended: Boolean(nextSuspended) });
 });
 
 router.post('/categories', (req, res) => {
-  const name = String(req.body.name || '').trim();
-  const icon = String(req.body.icon || '🎯').trim() || '🎯';
-  const description = String(req.body.description || '').trim();
-
-  if (!name) {
-    return res.status(400).json({ error: '카테고리 이름을 입력해 주세요.' });
+  const { name, icon = '🏷️', description = '', sort_order = 0 } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: '카테고리 이름을 입력해주세요.' });
   }
-
-  const dup = db.prepare('SELECT id FROM categories WHERE name = ?').get(name);
+  const dup = db.prepare('SELECT id FROM categories WHERE name = ?').get(name.trim());
   if (dup) {
-    return res.status(409).json({ error: '이미 존재하는 카테고리 이름입니다.' });
+    return res.status(409).json({ error: '이미 존재하는 카테고리입니다.' });
   }
 
-  const slug = `cat-${Date.now()}`;
-  const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories').get().m;
-
-  const info = db
-    .prepare('INSERT INTO categories (name, slug, description, icon, sort_order) VALUES (?, ?, ?, ?, ?)')
-    .run(name, slug, description, icon, maxOrder + 1);
+  const info = db.prepare(`
+    INSERT INTO categories (name, icon, description, sort_order)
+    VALUES (?, ?, ?, ?)
+  `).run(name.trim(), (icon || '🏷️').trim(), description.trim(), parseInt(sort_order, 10) || 0);
 
   const created = db.prepare('SELECT * FROM categories WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ category: created });
 });
 
 router.delete('/categories/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const postCount = db.prepare('SELECT COUNT(*) AS cnt FROM posts WHERE category_id = ?').get(id).cnt;
-  if (postCount > 0) {
-    return res.status(400).json({ error: `이 카테고리에 ${postCount}개의 게시글이 있어 삭제할 수 없습니다.` });
-  }
-  db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  const catId = parseInt(req.params.id, 10);
+  db.prepare('DELETE FROM categories WHERE id = ?').run(catId);
   res.json({ ok: true });
 });
 

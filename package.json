@@ -4,8 +4,7 @@
   "description": "project - 다중 취미 종합 커뮤니티 웹사이트",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "node server.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

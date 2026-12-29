@@ -5,46 +5,53 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>project - 다중 취미 종합 커뮤니티</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="/css/style.css" />
   <script>
-    if (localStorage.getItem('theme') === 'dark') {
-      document.documentElement.classList.add('dark');
-    }
+    (function () {
+      try {
+        if (localStorage.getItem('theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
   </script>
+  <script src="/socket.io/socket.io.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
   <!-- 상단 네비게이션 -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
-    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
       <div class="flex items-center gap-6">
-        <a href="/" data-link="/" class="flex items-center gap-2 font-bold text-xl text-indigo-600 tracking-tight">
-          <span class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-sm">P</span>
+        <a href="/" data-link class="text-2xl font-extrabold tracking-tight text-indigo-600 flex items-center gap-2">
           <span>project</span>
         </a>
-        <nav class="hidden sm:flex items-center gap-1 text-sm font-medium">
-          <a href="/" data-link="/" class="nav-link px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700">커뮤니티</a>
-          <a href="/chat" data-link="/chat" class="nav-link px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700">채팅</a>
-          <a href="/mypage" data-link="/mypage" id="nav-mypage" class="nav-link hidden px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700">마이페이지</a>
-          <a href="/admin" data-link="/admin" id="nav-admin" class="nav-link hidden px-3 py-2 rounded-lg hover:bg-rose-50 text-rose-600">관리자</a>
+        <nav class="hidden sm:flex items-center gap-2 text-sm font-medium">
+          <a href="/" data-link class="nav-link px-3 py-2 rounded-lg hover:bg-slate-100">커뮤니티</a>
+          <a href="/chat" data-link class="nav-link px-3 py-2 rounded-lg hover:bg-slate-100">실시간 채팅</a>
+          <a href="/mypage" data-link id="nav-mypage" class="nav-link px-3 py-2 rounded-lg hover:bg-slate-100 hidden">마이페이지</a>
+          <a href="/admin" data-link id="nav-admin" class="nav-link px-3 py-2 rounded-lg hover:bg-amber-50 text-amber-700 hidden">관리자</a>
         </nav>
       </div>
 
-      <div class="flex items-center gap-2">
-        <!-- 테마 토글 버튼 -->
-        <button id="theme-toggle-btn" type="button" class="p-2 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center" title="테마 변경" aria-label="테마 변경">
-          <svg id="theme-icon-sun" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07 6.07-.71-.71M6.34 6.34l-.71-.71m12.73 0-.71.71M6.34 17.66l-.71.71M12 8a4 4 0 100 8 4 4 0 000-8z" />
+      <div class="flex items-center gap-3">
+        <!-- 다크/라이트 모드 전환 버튼 -->
+        <button id="theme-toggle-btn" type="button" class="w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-600 transition-colors shrink-0" title="테마 전환" aria-label="다크모드 전환">
+          <!-- 라이트 모드일 때 표시되는 해 아이콘 -->
+          <svg id="icon-sun" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
           </svg>
-          <svg id="theme-icon-moon" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          <!-- 다크 모드일 때 표시되는 달 아이콘 -->
+          <svg id="icon-moon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"></path>
           </svg>
         </button>
 
         <!-- 알림 벨 -->
         <div id="notif-wrapper" class="relative hidden">
-          <button id="notif-btn" type="button" class="relative p-2 rounded-lg hover:bg-slate-100 text-slate-600" title="알림">
-            <span class="text-lg">🔔</span>
-            <span id="notif-badge" class="hidden absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">0</span>
+          <button id="notif-btn" type="button" class="relative p-2 rounded-full hover:bg-slate-100 text-xl" title="알림">
+            🔔
+            <span id="notif-badge" class="hidden absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">0</span>
           </button>
           <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
             <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
@@ -55,33 +62,17 @@
           </div>
         </div>
 
-        <button id="header-write-btn" type="button" class="hidden sm:inline-flex items-center gap-1 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition">
-          ✏️ 글쓰기
-        </button>
-
-        <div id="auth-guest-actions" class="flex items-center gap-2">
-          <button id="open-login-btn" type="button" class="px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg">로그인</button>
-          <button id="open-register-btn" type="button" class="px-3 py-2 text-sm font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-lg">회원가입</button>
-        </div>
-
-        <div id="auth-user-actions" class="hidden items-center gap-2">
-          <a href="/mypage" data-link="/mypage" class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-slate-100">
-            <img id="header-avatar" src="" alt="" class="hidden w-7 h-7 rounded-full object-cover border border-slate-200" />
-            <span id="header-avatar-fallback" class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">U</span>
-            <span id="header-nickname" class="text-sm font-medium text-slate-800 max-w-[100px] truncate"></span>
-          </a>
-          <button id="logout-btn" type="button" class="px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg">로그아웃</button>
-        </div>
+        <!-- 로그인/유저 영역 -->
+        <div id="auth-area" class="flex items-center gap-2"></div>
       </div>
     </div>
 
     <!-- 모바일 하단 서브 네비게이션 -->
-    <div class="sm:hidden border-t border-slate-100 px-3 py-1.5 flex items-center justify-around text-xs font-medium bg-white">
-      <a href="/" data-link="/" class="px-2 py-1 text-slate-700">커뮤니티</a>
-      <a href="/chat" data-link="/chat" class="px-2 py-1 text-slate-700">채팅</a>
-      <button id="mobile-write-btn" type="button" class="px-2 py-1 text-indigo-600 font-semibold">✏️ 글쓰기</button>
-      <a href="/mypage" data-link="/mypage" id="mobile-nav-mypage" class="hidden px-2 py-1 text-slate-700">마이페이지</a>
-      <a href="/admin" data-link="/admin" id="mobile-nav-admin" class="hidden px-2 py-1 text-rose-600">관리자</a>
+    <div class="sm:hidden border-t border-slate-100 px-4 py-2 flex items-center justify-around text-xs font-medium bg-white">
+      <a href="/" data-link class="px-2 py-1 rounded hover:bg-slate-100">커뮤니티</a>
+      <a href="/chat" data-link class="px-2 py-1 rounded hover:bg-slate-100">채팅</a>
+      <a href="/mypage" data-link id="mobile-nav-mypage" class="px-2 py-1 rounded hover:bg-slate-100 hidden">마이페이지</a>
+      <a href="/admin" data-link id="mobile-nav-admin" class="px-2 py-1 rounded hover:bg-amber-50 text-amber-700 hidden">관리자</a>
     </div>
   </header>
 
@@ -89,189 +80,172 @@
   <main id="app" class="flex-1 max-w-6xl w-full mx-auto px-4 py-6"></main>
 
   <!-- 푸터 -->
-  <footer class="border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500">
+  <footer class="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
     <p>&copy; 2026 project. 다중 취미 종합 커뮤니티</p>
   </footer>
 
-  <!-- 로그인 / 회원가입 모달 -->
-  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h2 id="auth-modal-title" class="font-bold text-lg">project 로그인</h2>
-        <button type="button" data-close-modal="auth-modal" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+  <!-- 토스트 알림 -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2"></div>
+
+  <!-- 1. 로그인/회원가입 모달 -->
+  <div id="auth-modal" class="modal-backdrop hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+      <button type="button" class="modal-close absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      <div class="flex border-b border-slate-200 mb-5">
+        <button id="tab-login" type="button" class="flex-1 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600">로그인</button>
+        <button id="tab-register" type="button" class="flex-1 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500">회원가입</button>
       </div>
-      <div class="p-6">
-        <div class="flex border-b border-slate-200 mb-5 text-sm font-medium">
-          <button type="button" id="tab-login" class="flex-1 pb-2.5 border-b-2 border-indigo-600 text-indigo-600">로그인</button>
-          <button type="button" id="tab-register" class="flex-1 pb-2.5 border-b-2 border-transparent text-slate-500">회원가입</button>
+
+      <!-- 로그인 폼 -->
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">이메일</label>
+          <input type="email" name="email" required placeholder="demo@project.com" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">비밀번호</label>
+          <input type="password" name="password" required placeholder="••••••••" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">로그인</button>
 
-        <form id="login-form" class="space-y-4">
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">이메일</label>
-            <input type="email" name="email" required placeholder="email@example.com" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <div class="pt-3 border-t border-slate-100">
+          <p class="text-xs text-slate-500 text-center mb-2">원클릭 체험 로그인</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="demo-user-btn" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">체험용 일반 회원</button>
+            <button type="button" id="demo-admin-btn" class="py-2 px-3 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-xs font-medium">체험용 관리자</button>
           </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">비밀번호</label>
-            <input type="password" name="password" required placeholder="비밀번호 입력" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
-          <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">로그인</button>
-          <div class="pt-3 border-t border-slate-100 space-y-2">
-            <p class="text-xs text-slate-500 text-center">체험용 원클릭 로그인</p>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" id="demo-user-btn" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium">일반 회원 체험</button>
-              <button type="button" id="demo-admin-btn" class="py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-medium">관리자 체험</button>
-            </div>
-          </div>
-        </form>
+        </div>
+      </form>
 
-        <form id="register-form" class="hidden space-y-4">
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">이메일</label>
-            <input type="email" name="email" required placeholder="email@example.com" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">닉네임</label>
-            <input type="text" name="nickname" required minlength="2" maxlength="20" placeholder="2~20자 닉네임" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">비밀번호</label>
-            <input type="password" name="password" required minlength="4" placeholder="4자 이상" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">관심 취미 (선택)</label>
-            <input type="text" name="hobbies" placeholder="예: 사진, 베이킹, 러닝" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
-          <button type="submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold">회원가입</button>
-        </form>
-      </div>
+      <!-- 회원가입 폼 -->
+      <form id="register-form" class="space-y-3 hidden">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">이메일</label>
+          <input type="email" name="email" required placeholder="you@example.com" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">닉네임</label>
+          <input type="text" name="nickname" required placeholder="커뮤니티에서 사용할 닉네임" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">비밀번호 (6자 이상)</label>
+          <input type="password" name="password" required minlength="6" placeholder="••••••••" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">관심 취미 (선택)</label>
+          <input type="text" name="favorite_hobbies" placeholder="예: 사진, 캠핑, 베이킹" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">가입하기</button>
+      </form>
     </div>
   </div>
 
-  <!-- 글쓰기 / 수정 모달 -->
-  <div id="post-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h2 id="post-modal-title" class="font-bold text-lg">새 글 작성</h2>
-        <button type="button" data-close-modal="post-modal" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
-      </div>
-      <form id="post-form" class="p-6 overflow-y-auto space-y-4">
-        <input type="hidden" id="post-edit-id" value="" />
+  <!-- 2. 글쓰기/수정 모달 -->
+  <div id="post-modal" class="modal-backdrop hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+      <button type="button" class="modal-close absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      <h2 id="post-modal-title" class="text-lg font-bold mb-4">새 게시글 작성</h2>
+      <form id="post-form" class="space-y-4">
+        <input type="hidden" name="post_id" value="" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">게시판</label>
-            <select id="post-board-type" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            <select name="board_type" id="post-board-type" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
               <option value="free">자유게시판</option>
-              <option value="gallery">사진·작품 갤러리 (이미지 필수)</option>
-              <option value="qna">Q&A 질문답변</option>
-              <option value="notice" id="post-board-notice-opt">공지사항 (관리자 전용)</option>
+              <option value="gallery">사진·작품 갤러리</option>
+              <option value="qna">Q&amp;A</option>
+              <option value="notice" id="post-board-notice-opt" class="hidden">공지사항</option>
             </select>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">취미 카테고리</label>
-            <select id="post-category-id" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+            <select name="category_id" id="post-category-select" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
           </div>
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">제목</label>
-          <input type="text" id="post-title-input" required placeholder="제목을 입력하세요" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input type="text" name="title" required placeholder="제목을 입력하세요" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">내용</label>
-          <textarea id="post-content-input" required rows="6" placeholder="내용을 입력하세요" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <textarea name="content" rows="6" required placeholder="내용을 입력하세요" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
         </div>
         <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label class="text-xs font-medium text-slate-600">이미지 첨부 (최대 4장, 장당 15MB)</label>
-            <label class="cursor-pointer px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium text-slate-700">
-              📷 이미지 선택
-              <input type="file" id="post-images-input" accept="image/*" multiple class="hidden" />
-            </label>
-          </div>
-          <div id="post-image-previews" class="grid grid-cols-4 gap-2"></div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">이미지 첨부 (최대 4장, 장당 15MB 이하)</label>
+          <input type="file" id="post-images-input" accept="image/*" multiple class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+          <div id="post-image-previews" class="grid grid-cols-4 gap-2 mt-3"></div>
         </div>
-        <div class="pt-2 flex justify-end gap-2">
-          <button type="button" data-close-modal="post-modal" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
-          <button type="submit" id="post-submit-btn" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg">등록하기</button>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="modal-close px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
+          <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">저장하기</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 신고 모달 -->
-  <div id="report-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h2 class="font-bold text-base">신고하기</h2>
-        <button type="button" data-close-modal="report-modal" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
-      </div>
-      <form id="report-form" class="p-6 space-y-4">
-        <input type="hidden" id="report-target-type" />
-        <input type="hidden" id="report-target-id" />
+  <!-- 3. 신고 모달 -->
+  <div id="report-modal" class="modal-backdrop hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+      <button type="button" class="modal-close absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      <h2 class="text-lg font-bold mb-3">신고하기</h2>
+      <form id="report-form" class="space-y-4">
+        <input type="hidden" name="target_type" />
+        <input type="hidden" name="target_id" />
         <p id="report-target-label" class="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-lg"></p>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">신고 사유</label>
-          <textarea id="report-reason" required rows="4" placeholder="구체적인 신고 사유를 입력해 주세요." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"></textarea>
+          <textarea name="reason" rows="4" required placeholder="구체적인 신고 사유를 작성해주세요." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
         </div>
         <div class="flex justify-end gap-2">
-          <button type="button" data-close-modal="report-modal" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
-          <button type="submit" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-lg">신고 접수</button>
+          <button type="button" class="modal-close px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
+          <button type="submit" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-semibold">신고 접수</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 유저 액션 모달 -->
-  <div id="user-action-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-xs overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 id="user-action-nickname" class="font-bold text-base truncate">사용자</h3>
-        <button type="button" data-close-modal="user-action-modal" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
-      </div>
-      <div class="p-3 space-y-1.5">
-        <button type="button" id="ua-dm-btn" class="w-full text-left px-4 py-2.5 rounded-lg hover:bg-indigo-50 text-sm font-medium text-indigo-700">💬 1:1 채팅하기</button>
-        <button type="button" id="ua-report-btn" class="w-full text-left px-4 py-2.5 rounded-lg hover:bg-amber-50 text-sm font-medium text-amber-700">🚨 사용자 신고하기</button>
-        <button type="button" id="ua-block-btn" class="w-full text-left px-4 py-2.5 rounded-lg hover:bg-rose-50 text-sm font-medium text-rose-700">🚫 사용자 차단하기</button>
+  <!-- 4. 유저 액션 모달 -->
+  <div id="user-action-modal" class="modal-backdrop hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl relative text-center">
+      <button type="button" class="modal-close absolute top-3 right-3 text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      <div id="ua-avatar" class="w-14 h-14 mx-auto rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xl font-bold mb-2 overflow-hidden"></div>
+      <h3 id="ua-nickname" class="font-bold text-base mb-4"></h3>
+      <div class="space-y-2">
+        <button id="ua-dm-btn" type="button" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium">💬 1:1 채팅하기</button>
+        <button id="ua-block-btn" type="button" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium">🚫 차단하기</button>
+        <button id="ua-report-btn" type="button" class="w-full py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg text-sm font-medium">🚨 신고하기</button>
       </div>
     </div>
   </div>
 
-  <!-- 단체 채팅방 생성 모달 -->
-  <div id="room-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h2 class="font-bold text-base">새 단체 채팅방 만들기</h2>
-        <button type="button" data-close-modal="room-modal" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
-      </div>
-      <form id="room-form" class="p-6 space-y-4">
+  <!-- 5. 단체 채팅방 생성 모달 -->
+  <div id="room-modal" class="modal-backdrop hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+      <button type="button" class="modal-close absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      <h2 class="text-lg font-bold mb-4">새 단체 채팅방 만들기</h2>
+      <form id="room-form" class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">방 이름</label>
-          <input type="text" id="room-name-input" required minlength="2" maxlength="40" placeholder="예: 주말 러닝 모임방" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          <label class="block text-xs font-medium text-slate-600 mb-1">채팅방 이름</label>
+          <input type="text" name="name" required placeholder="예: 주말 러닝 크루" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">소개 (선택)</label>
-          <input type="text" id="room-desc-input" placeholder="방에 대한 간단한 설명" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          <label class="block text-xs font-medium text-slate-600 mb-1">설명 (선택)</label>
+          <input type="text" name="description" placeholder="함께 이야기 나눌 주제를 적어주세요" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
         </div>
         <div class="flex justify-end gap-2">
-          <button type="button" data-close-modal="room-modal" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
-          <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg">생성하기</button>
+          <button type="button" class="modal-close px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
+          <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold">생성하기</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 이미지 라이트박스 모달 -->
-  <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
-    <button type="button" data-close-modal="lightbox-modal" class="absolute top-4 right-5 text-white/80 hover:text-white text-3xl leading-none">&times;</button>
-    <button type="button" id="lightbox-prev" class="hidden absolute left-4 text-white/80 hover:text-white text-3xl px-3 py-2">&lsaquo;</button>
-    <img id="lightbox-img" src="" alt="확대 이미지" class="max-h-[88vh] max-w-[92vw] object-contain rounded-lg shadow-2xl" />
-    <button type="button" id="lightbox-next" class="hidden absolute right-4 text-white/80 hover:text-white text-3xl px-3 py-2">&rsaquo;</button>
+  <!-- 6. 이미지 라이트박스 모달 -->
+  <div id="lightbox-modal" class="modal-backdrop hidden fixed inset-0 bg-black/85 z-[60] flex items-center justify-center p-4">
+    <button type="button" class="modal-close absolute top-4 right-5 text-white/80 hover:text-white text-3xl">&times;</button>
+    <img id="lightbox-img" src="" alt="확대 이미지" class="max-w-full max-h-[90vh] rounded-lg shadow-2xl object-contain" />
   </div>
 
-  <!-- 토스트 컨테이너 -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
-
-  <script src="/socket.io/socket.io.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

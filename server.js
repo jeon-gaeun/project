@@ -1,13 +1,12 @@
-const path = require('path');
-const http = require('http');
 const express = require('express');
+const http = require('http');
+const path = require('path');
 const session = require('express-session');
 const { Server } = require('socket.io');
 
 const db = require('./db');
 const { attachUser } = require('./middleware/auth');
-const { setIO } = require('./utils/notifications');
-const { UPLOAD_DIR } = require('./utils/uploads');
+const { uploadsDir } = require('./utils/uploads');
 
 const authRoutes = require('./routes/auth');
 const categoryRoutes = require('./routes/categories');
@@ -23,31 +22,26 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-setIO(io);
-
-app.set('trust proxy', 1);
-
 const sessionMiddleware = session({
-  secret: process.env.SESSION_SECRET || 'project-community-secret-key-2026',
+  secret: process.env.SESSION_SECRET || 'project-hobby-community-secret-key',
   resave: false,
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7일
-    sameSite: 'lax',
-  },
+    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+  }
 });
 
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.set('io', io);
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(sessionMiddleware);
 app.use(attachUser);
 
-// 정적 파일 서빙
-app.use('/uploads', express.static(UPLOAD_DIR));
+app.use('/uploads', express.static(uploadsDir));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// API 라우터
+// API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/posts', postRoutes);
@@ -58,57 +52,97 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Socket.IO 세션 공유 및 연결 처리
+// Socket.IO Session Sharing
 io.engine.use(sessionMiddleware);
 
 io.on('connection', (socket) => {
   const req = socket.request;
-  const userId = req.session && req.session.userId ? Number(req.session.userId) : null;
+  const userId = req.session && req.session.userId ? req.session.userId : null;
+  if (!userId) return;
 
-  if (userId) {
-    socket.join(`user:${userId}`);
-    const rooms = db.prepare('SELECT room_id FROM chat_members WHERE user_id = ?').all(userId);
-    for (const r of rooms) {
-      socket.join(`room:${r.room_id}`);
-    }
-  }
+  const user = db.prepare('SELECT id, nickname, avatar_url, role, is_suspended FROM users WHERE id = ?').get(userId);
+  if (!user || user.is_suspended) return;
+
+  socket.user = user;
+  socket.join(`user_${user.id}`);
 
   socket.on('chat:join', (roomId) => {
-    if (!userId || !roomId) return;
-    const isMember = db
-      .prepare('SELECT 1 FROM chat_members WHERE room_id = ? AND user_id = ?')
-      .get(Number(roomId), userId);
+    const rid = parseInt(roomId, 10);
+    if (!rid) return;
+    const isMember = db.prepare('SELECT 1 FROM chat_members WHERE room_id = ? AND user_id = ?').get(rid, user.id);
     if (isMember) {
-      socket.join(`room:${Number(roomId)}`);
+      socket.join(`room_${rid}`);
     }
   });
 
   socket.on('chat:leave', (roomId) => {
-    if (!roomId) return;
-    socket.leave(`room:${Number(roomId)}`);
+    const rid = parseInt(roomId, 10);
+    if (rid) socket.leave(`room_${rid}`);
+  });
+
+  socket.on('chat:send', ({ roomId, content }) => {
+    const rid = parseInt(roomId, 10);
+    const text = (content || '').trim();
+    if (!rid || !text) return;
+
+    const isMember = db.prepare('SELECT 1 FROM chat_members WHERE room_id = ? AND user_id = ?').get(rid, user.id);
+    if (!isMember) return;
+
+    const room = db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(rid);
+    if (!room) return;
+
+    const members = db.prepare('SELECT user_id FROM chat_members WHERE room_id = ?').all(rid);
+
+    if (room.type === 'dm') {
+      const other = members.find(m => m.user_id !== user.id);
+      if (other) {
+        const blocked = db.prepare(`
+          SELECT 1 FROM blocks
+          WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)
+        `).get(user.id, other.user_id, other.user_id, user.id);
+        if (blocked) {
+          socket.emit('chat:error', { error: '차단된 사용자와는 대화할 수 없습니다.' });
+          return;
+        }
+      }
+    }
+
+    const info = db.prepare(`
+      INSERT INTO chat_messages (room_id, user_id, content) VALUES (?, ?, ?)
+    `).run(rid, user.id, text);
+
+    db.prepare(`
+      UPDATE chat_members SET last_read_at = CURRENT_TIMESTAMP WHERE room_id = ? AND user_id = ?
+    `).run(rid, user.id);
+
+    const savedMessage = db.prepare(`
+      SELECT m.*, u.nickname as sender_nickname, u.avatar_url as sender_avatar, u.role as sender_role
+      FROM chat_messages m
+      JOIN users u ON m.user_id = u.id
+      WHERE m.id = ?
+    `).get(info.lastInsertRowid);
+
+    io.to(`room_${rid}`).emit('chat:message', savedMessage);
+
+    for (const m of members) {
+      io.to(`user_${m.user_id}`).emit('chat:room_activity', {
+        roomId: rid,
+        senderId: user.id,
+        message: savedMessage
+      });
+    }
   });
 });
 
-// 에러 핸들링 미들웨어 (Multer 등)
-app.use((err, req, res, _next) => {
-  if (err && err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(400).json({ error: '파일 크기는 최대 15MB까지 업로드할 수 있습니다.' });
-  }
-  if (err) {
-    console.error('Server error:', err);
-    return res.status(err.status || 400).json({ error: err.message || '요청 처리 중 오류가 발생했습니다.' });
-  }
-});
-
-// SPA 폴백 라우트
+// SPA Fallback
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) {
-    return res.status(404).json({ error: '존재하지 않는 API 경로입니다.' });
+    return res.status(404).json({ error: 'API 경로를 찾을 수 없습니다.' });
   }
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-const PORT = Number(process.env.PORT) || 3000;
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`project server running on http://0.0.0.0:${PORT}`);
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`project server running on http://localhost:${PORT}`);
 });
