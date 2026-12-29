@@ -163,7 +163,7 @@ io.on('connection', (socket) => {
           userId: m.user_id,
           type: 'chat',
           message: notifMsg,
-          link: '/chat'
+          link: `/chat?roomId=${rid}`
         });
       }
     }
