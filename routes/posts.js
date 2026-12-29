@@ -212,6 +212,10 @@ router.post('/', requireAuth, (req, res) => {
       const catId = resolveCategoryId(category_id);
       const isPinned = board_type === 'notice' ? 1 : 0;
 
+      if (isPinned) {
+        db.prepare("UPDATE posts SET is_pinned = 0 WHERE board_type = 'notice'").run();
+      }
+
       const info = db.prepare(`
         INSERT INTO posts (user_id, category_id, board_type, title, content, images, is_pinned)
         VALUES (?, ?, ?, ?, ?, ?, ?)

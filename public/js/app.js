@@ -413,7 +413,7 @@ async function renderBoardPage() {
           </select>
         </div>
 
-        <div id="posts-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 min-h-[320px] items-start">
+        <div id="posts-list" class="grid grid-cols-1 gap-3 pt-2 min-h-[320px] content-start">
           <div class="col-span-full py-12 text-center text-slate-400 text-sm">불러오는 중...</div>
         </div>
 
@@ -538,32 +538,32 @@ async function loadPosts() {
         const bInfo = BOARD_LABELS[p.board_type] || BOARD_LABELS.free;
         const thumb = p.images && p.images.length > 0 ? p.images[0] : '';
         return `
-          <article class="post-card h-[236px] border border-slate-200 rounded-xl overflow-hidden hover:shadow-md transition bg-white flex flex-col cursor-pointer" data-id="${p.id}">
-            ${thumb ? `<div class="h-28 shrink-0 bg-slate-100 overflow-hidden"><img src="${escapeHtml(thumb)}" alt="썸네일" class="w-full h-full object-cover" /></div>` : ''}
-            <div class="p-3.5 flex-1 min-h-0 flex flex-col justify-between gap-2">
-              <div class="min-h-0 overflow-hidden">
-                <div class="flex items-center flex-wrap gap-1 mb-1.5">
-                  ${p.is_pinned ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded bg-rose-600 text-white">고정</span>` : ''}
-                  <span class="px-2 py-0.5 text-[11px] font-semibold rounded ${bInfo.badge}">${bInfo.label}</span>
-                  ${p.category_name ? `<span class="px-2 py-0.5 text-[11px] rounded bg-indigo-50 text-indigo-700">${escapeHtml(p.category_icon || '')} ${escapeHtml(p.category_name)}</span>` : ''}
-                  ${p.board_type === 'qna' && p.accepted_comment_id ? `<span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white">채택완료</span>` : ''}
+          <article class="post-card h-[118px] border border-slate-200 rounded-xl overflow-hidden hover:shadow-md transition bg-white flex flex-row items-stretch cursor-pointer" data-id="${p.id}">
+            <div class="p-3.5 flex-1 min-w-0 flex flex-col justify-between">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 mb-1 overflow-hidden">
+                  ${p.is_pinned ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded bg-rose-600 text-white shrink-0">고정</span>` : ''}
+                  <span class="px-2 py-0.5 text-[11px] font-semibold rounded shrink-0 ${bInfo.badge}">${bInfo.label}</span>
+                  ${p.category_name ? `<span class="px-2 py-0.5 text-[11px] rounded bg-indigo-50 text-indigo-700 truncate">${escapeHtml(p.category_icon || '')} ${escapeHtml(p.category_name)}</span>` : ''}
+                  ${p.board_type === 'qna' && p.accepted_comment_id ? `<span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white shrink-0">채택완료</span>` : ''}
                 </div>
-                <h3 class="font-bold text-slate-900 text-sm ${thumb ? 'line-clamp-1' : 'line-clamp-2'} mb-1">${escapeHtml(p.title)}</h3>
-                <p class="text-xs text-slate-500 ${thumb ? 'line-clamp-1' : 'line-clamp-3'}">${escapeHtml(p.content)}</p>
+                <h3 class="font-bold text-slate-900 text-sm truncate">${escapeHtml(p.title)}</h3>
+                <p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(p.content)}</p>
               </div>
 
-              <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
-                <button type="button" class="author-trigger flex items-center gap-1.5 hover:text-indigo-600 font-medium" data-user-id="${p.user_id}" data-nickname="${escapeHtml(p.author_nickname)}" data-avatar="${escapeHtml(p.author_avatar || '')}">
+              <div class="flex items-center justify-between text-xs text-slate-500 pt-1">
+                <button type="button" class="author-trigger flex items-center gap-1.5 hover:text-indigo-600 font-medium min-w-0" data-user-id="${p.user_id}" data-nickname="${escapeHtml(p.author_nickname)}" data-avatar="${escapeHtml(p.author_avatar || '')}">
                   ${renderAvatar(p.author_avatar, p.author_nickname, 'w-5 h-5 text-[10px]')}
-                  <span>${escapeHtml(p.author_nickname)}</span>
+                  <span class="truncate">${escapeHtml(p.author_nickname)}</span>
                 </button>
-                <div class="flex items-center gap-2.5">
+                <div class="flex items-center gap-2.5 shrink-0">
                   <span>❤️ ${p.like_count}</span>
                   <span>💬 ${p.comment_count}</span>
                   <span>👁️ ${p.views}</span>
                 </div>
               </div>
             </div>
+            ${thumb ? `<div class="w-28 sm:w-36 shrink-0 bg-slate-100 overflow-hidden border-l border-slate-100"><img src="${escapeHtml(thumb)}" alt="썸네일" class="w-full h-full object-cover" /></div>` : ''}
           </article>
         `;
       }).join('');
