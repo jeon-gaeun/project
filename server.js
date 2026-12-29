@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const db = require('./db');
 const { attachUser } = require('./middleware/auth');
 const { uploadsDir } = require('./utils/uploads');
+const { createNotification } = require('./utils/notifications');
 
 const authRoutes = require('./routes/auth');
 const categoryRoutes = require('./routes/categories');
@@ -124,12 +125,47 @@ io.on('connection', (socket) => {
 
     io.to(`room_${rid}`).emit('chat:message', savedMessage);
 
+    const roomSockets = io.sockets.adapter.rooms.get(`room_${rid}`);
+    const preview = text.length > 30 ? `${text.slice(0, 30)}...` : text;
+
     for (const m of members) {
       io.to(`user_${m.user_id}`).emit('chat:room_activity', {
         roomId: rid,
         senderId: user.id,
         message: savedMessage
       });
+
+      if (m.user_id === user.id) continue;
+
+      const blockedByRecipient = db
+        .prepare('SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?')
+        .get(m.user_id, user.id);
+      if (blockedByRecipient) continue;
+
+      const userSockets = io.sockets.adapter.rooms.get(`user_${m.user_id}`);
+      let isViewingRoom = false;
+      if (roomSockets && userSockets) {
+        for (const sid of userSockets) {
+          if (roomSockets.has(sid)) {
+            isViewingRoom = true;
+            break;
+          }
+        }
+      }
+
+      if (!isViewingRoom) {
+        const notifMsg =
+          room.type === 'dm'
+            ? `${user.nickname}님이 새 메시지를 보냈습니다: "${preview}"`
+            : `[${room.name}] ${user.nickname}: "${preview}"`;
+
+        createNotification(io, {
+          userId: m.user_id,
+          type: 'chat',
+          message: notifMsg,
+          link: '/chat'
+        });
+      }
     }
   });
 });
