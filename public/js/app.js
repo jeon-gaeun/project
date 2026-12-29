@@ -560,7 +560,7 @@ async function loadPosts() {
         const bInfo = BOARD_LABELS[p.board_type] || BOARD_LABELS.free;
         const thumb = p.images && p.images.length > 0 ? p.images[0] : '';
         return `
-          <article class="post-card h-[118px] border border-slate-200 rounded-xl overflow-hidden hover:shadow-md transition bg-white flex flex-row items-stretch cursor-pointer" data-id="${p.id}">
+          <article class="post-card h-[124px] border border-slate-200 rounded-xl overflow-hidden hover:shadow-md transition bg-white flex flex-row items-stretch cursor-pointer" data-id="${p.id}">
             <div class="p-3.5 flex-1 min-w-0 flex flex-col justify-between">
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 mb-1 overflow-hidden">
@@ -569,8 +569,8 @@ async function loadPosts() {
                   ${p.category_name ? `<span class="px-2 py-0.5 text-[11px] rounded bg-indigo-50 text-indigo-700 truncate">${escapeHtml(p.category_icon || '')} ${escapeHtml(p.category_name)}</span>` : ''}
                   ${p.board_type === 'qna' && p.accepted_comment_id ? `<span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white shrink-0">채택완료</span>` : ''}
                 </div>
-                <h3 class="font-bold text-slate-900 text-sm truncate">${escapeHtml(p.title)}</h3>
-                <p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(p.content)}</p>
+                <h3 class="font-extrabold text-slate-900 text-base truncate">${escapeHtml(p.title)}</h3>
+                <p class="text-[13px] font-medium text-slate-600 truncate mt-0.5">${escapeHtml(p.content)}</p>
               </div>
 
               <div class="flex items-center justify-between text-xs text-slate-500 pt-1">
