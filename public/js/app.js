@@ -378,9 +378,16 @@ async function renderBoardPage() {
           <h1 class="text-2xl font-extrabold tracking-tight">project 커뮤니티</h1>
           <p class="text-indigo-100 text-sm mt-1">사진, 캠핑, 요리, 독서 등 다양한 취미를 함께 나누고 소통해보세요.</p>
         </div>
-        <button id="open-write-btn" type="button" class="px-5 py-2.5 bg-white text-indigo-700 font-bold text-sm rounded-xl shadow hover:bg-indigo-50 shrink-0 self-start sm:self-auto">
-          + 새 글 쓰기
-        </button>
+        <div class="flex flex-col gap-2 shrink-0 self-start sm:self-auto">
+          <button id="open-write-btn" type="button" class="px-5 py-2.5 bg-white text-indigo-700 font-bold text-sm rounded-xl shadow hover:bg-indigo-50">
+            + 새 글 쓰기
+          </button>
+          ${state.user && state.user.role === 'admin' ? `
+            <button id="open-notice-btn" type="button" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow">
+              📢 공지사항 등록
+            </button>
+          ` : ''}
+        </div>
       </div>
 
       <!-- 취미 카테고리 필터 -->
@@ -423,6 +430,13 @@ async function renderBoardPage() {
     if (!state.user) return openAuthModal('login');
     openPostModal();
   });
+
+  const openNoticeBtn = document.getElementById('open-notice-btn');
+  if (openNoticeBtn) {
+    openNoticeBtn.addEventListener('click', () => {
+      openPostModal(null, { isNotice: true });
+    });
+  }
 
   app.querySelectorAll('.cat-pill').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -868,17 +882,12 @@ async function renderPostDetailPage(postId) {
 }
 
 /* ================= Post Write/Edit Modal ================= */
-function openPostModal(editPost = null) {
+function openPostModal(editPost = null, options = {}) {
   const form = document.getElementById('post-form');
   const titleEl = document.getElementById('post-modal-title');
-  const noticeOpt = document.getElementById('post-board-notice-opt');
+  const boardField = document.getElementById('post-board-field');
   const catSelect = document.getElementById('post-category-select');
-
-  if (state.user && state.user.role === 'admin') {
-    noticeOpt.classList.remove('hidden');
-  } else {
-    noticeOpt.classList.add('hidden');
-  }
+  const isNoticeMode = Boolean(options.isNotice || (editPost && editPost.board_type === 'notice'));
 
   catSelect.innerHTML = `<option value="">카테고리 선택 안함</option>` + state.categories.map(c =>
     `<option value="${c.id}">${escapeHtml(c.icon)} ${escapeHtml(c.name)}</option>`
@@ -888,19 +897,25 @@ function openPostModal(editPost = null) {
   document.getElementById('post-images-input').value = '';
 
   if (editPost) {
-    titleEl.textContent = '게시글 수정';
+    titleEl.textContent = isNoticeMode ? '📢 공지사항 수정' : '게시글 수정';
     form.post_id.value = editPost.id;
-    form.board_type.value = editPost.board_type;
+    form.is_notice_mode.value = isNoticeMode ? '1' : '';
+    if (!isNoticeMode) {
+      form.board_type.value = editPost.board_type;
+    }
     form.category_id.value = editPost.category_id || '';
     form.title.value = editPost.title;
     form.content.value = editPost.content;
     state.postFormImages.existing = [...(editPost.images || [])];
   } else {
-    titleEl.textContent = '새 게시글 작성';
+    titleEl.textContent = isNoticeMode ? '📢 공지사항 등록' : '새 게시글 작성';
     form.reset();
     form.post_id.value = '';
+    form.is_notice_mode.value = isNoticeMode ? '1' : '';
     form.board_type.value = 'free';
   }
+
+  boardField.classList.toggle('hidden', isNoticeMode);
 
   renderPostImagePreviews();
   openModal('post-modal');
@@ -1739,8 +1754,9 @@ function bindGlobalEvents() {
     e.preventDefault();
     const form = e.target;
     const postId = form.post_id.value;
+    const boardType = form.is_notice_mode.value === '1' ? 'notice' : form.board_type.value;
     const fd = new FormData();
-    fd.append('board_type', form.board_type.value);
+    fd.append('board_type', boardType);
     fd.append('category_id', form.category_id.value);
     fd.append('title', form.title.value.trim());
     fd.append('content', form.content.value.trim());
