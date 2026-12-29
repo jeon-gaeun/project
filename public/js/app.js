@@ -68,6 +68,20 @@ function renderAvatar(url, nickname, sizeClass = 'w-8 h-8 text-xs') {
   return `<div class="${sizeClass} rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center shrink-0">${initial}</div>`;
 }
 
+function heartIcon(filled = false, sizeClass = 'w-3.5 h-3.5') {
+  return filled
+    ? `<svg class="${sizeClass} shrink-0 text-rose-500" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`
+    : `<svg class="${sizeClass} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+}
+
+function commentIcon(sizeClass = 'w-3.5 h-3.5') {
+  return `<svg class="${sizeClass} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+}
+
+function eyeIcon(sizeClass = 'w-3.5 h-3.5') {
+  return `<svg class="${sizeClass} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+}
+
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   const colors = {
@@ -563,9 +577,9 @@ async function loadPosts() {
                   <span class="text-[11px] text-slate-400 shrink-0">${formatDate(p.created_at)}</span>
                 </div>
                 <div class="flex items-center gap-2.5 shrink-0">
-                  <span>❤️ ${p.like_count}</span>
-                  <span>💬 ${p.comment_count}</span>
-                  <span>👁️ ${p.views}</span>
+                  <span class="inline-flex items-center gap-1">${heartIcon(Boolean(p.is_liked))} ${p.like_count}</span>
+                  <span class="inline-flex items-center gap-1">${commentIcon()} ${p.comment_count}</span>
+                  <span class="inline-flex items-center gap-1">${eyeIcon()} ${p.views}</span>
                 </div>
               </div>
             </div>
@@ -723,8 +737,10 @@ async function renderPostDetailPage(postId) {
 
           <div class="flex items-center justify-between pt-4 border-t border-slate-100">
             <div class="flex items-center gap-2">
-              <button id="like-post-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold border transition ${post.is_liked ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
-                ❤️ 좋아요 <span id="like-count">${post.like_count}</span>
+              <button id="like-post-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold border transition ${post.is_liked ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                <span id="like-icon">${heartIcon(Boolean(post.is_liked), 'w-4 h-4')}</span>
+                <span>좋아요</span>
+                <span id="like-count">${post.like_count}</span>
               </button>
               <button id="bookmark-post-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold border transition ${post.is_bookmarked ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
                 🔖 ${post.is_bookmarked ? '북마크됨' : '북마크'}
@@ -787,11 +803,13 @@ async function renderPostDetailPage(postId) {
       if (!state.user) return openAuthModal('login');
       try {
         const res = await api(`/api/posts/${post.id}/like`, { method: 'POST' });
-        likeBtn.className = `px-4 py-2 rounded-xl text-sm font-semibold border transition ${
+        likeBtn.className = `inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold border transition ${
           res.liked
             ? 'bg-rose-50 border-rose-200 text-rose-600'
             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
         }`;
+        const iconEl = document.getElementById('like-icon');
+        if (iconEl) iconEl.innerHTML = heartIcon(Boolean(res.liked), 'w-4 h-4');
         const countEl = document.getElementById('like-count');
         if (countEl) countEl.textContent = res.like_count;
       } catch (err) {
@@ -1389,7 +1407,12 @@ async function renderUserProfilePage(userId) {
                 <div class="user-post-row py-3 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 px-2 -mx-2 rounded-lg transition" data-id="${p.id}">
                   <div class="min-w-0">
                     <div class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(p.title)}</div>
-                    <div class="text-xs text-slate-400 mt-0.5">${formatDate(p.created_at)} · ❤️ ${p.like_count} · 💬 ${p.comment_count} · 👁️ ${p.views}</div>
+                    <div class="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
+                      <span>${formatDate(p.created_at)}</span>
+                      <span class="inline-flex items-center gap-1">${heartIcon(false, 'w-3 h-3')} ${p.like_count}</span>
+                      <span class="inline-flex items-center gap-1">${commentIcon('w-3 h-3')} ${p.comment_count}</span>
+                      <span class="inline-flex items-center gap-1">${eyeIcon('w-3 h-3')} ${p.views}</span>
+                    </div>
                   </div>
                   <span class="text-xs text-indigo-600 shrink-0">보기 &rarr;</span>
                 </div>
@@ -1519,7 +1542,11 @@ async function renderMyPage() {
           <div class="py-3 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 px-2 rounded-lg mp-post-row" data-id="${p.id}">
             <div class="min-w-0">
               <div class="font-semibold text-sm truncate">${escapeHtml(p.title)}</div>
-              <div class="text-xs text-slate-400 mt-0.5">${formatDate(p.created_at)} · ❤️ ${p.like_count} · 💬 ${p.comment_count}</div>
+              <div class="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
+                <span>${formatDate(p.created_at)}</span>
+                <span class="inline-flex items-center gap-1">${heartIcon(false, 'w-3 h-3')} ${p.like_count}</span>
+                <span class="inline-flex items-center gap-1">${commentIcon('w-3 h-3')} ${p.comment_count}</span>
+              </div>
             </div>
             <span class="text-xs text-indigo-600 shrink-0">보기 &rarr;</span>
           </div>
