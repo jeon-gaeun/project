@@ -374,9 +374,9 @@ async function renderBoardPage() {
   const f = state.filters;
 
   const categoryPills = [
-    `<button type="button" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-medium border transition ${!f.category_id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}" data-cat="">전체 취미</button>`,
+    `<button type="button" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${!f.category_id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}" data-cat="">전체 취미</button>`,
     ...state.categories.map(c => `
-      <button type="button" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-medium border transition ${String(f.category_id) === String(c.id) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}" data-cat="${c.id}">
+      <button type="button" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${String(f.category_id) === String(c.id) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}" data-cat="${c.id}">
         ${escapeHtml(c.icon)} ${escapeHtml(c.name)}
       </button>
     `)
@@ -462,7 +462,7 @@ async function renderBoardPage() {
       state.filters.page = 1;
       app.querySelectorAll('.cat-pill').forEach(pill => {
         const isActive = pill.dataset.cat === state.filters.category_id;
-        pill.className = `cat-pill px-3.5 py-1.5 rounded-full text-xs font-medium border transition ${
+        pill.className = `cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
           isActive
             ? 'bg-indigo-600 text-white border-indigo-600'
             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1200,12 +1200,15 @@ async function loadChatRooms(autoSelectFirst = false) {
         const isActive = state.chat.activeRoomId === r.id;
         return `
           <div class="chat-room-item p-3 cursor-pointer hover:bg-slate-50 flex items-center justify-between gap-2 ${isActive ? 'bg-indigo-50/70' : ''}" data-room-id="${r.id}">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                <span class="text-xs">${r.type === 'dm' ? '💬' : '👥'}</span>
-                <span class="font-semibold text-sm truncate">${escapeHtml(r.display_name)}</span>
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              ${r.type === 'dm'
+                ? renderAvatar(r.other_user ? r.other_user.avatar_url : '', r.display_name, 'w-8 h-8 text-xs')
+                : `<div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-sm shrink-0">👥</div>`
+              }
+              <div class="min-w-0 flex-1">
+                <div class="font-semibold text-sm truncate">${escapeHtml(r.display_name)}</div>
+                <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(r.last_message || '대화가 없습니다.')}</p>
               </div>
-              <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(r.last_message || '대화가 없습니다.')}</p>
             </div>
             ${r.unread_count > 0 && !isActive ? `<span class="bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">${r.unread_count}</span>` : ''}
           </div>
