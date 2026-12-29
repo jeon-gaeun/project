@@ -501,13 +501,14 @@ async function loadPosts() {
 
   try {
     const { posts, page, totalPages } = await api(`/api/posts?${params.toString()}`);
+    const visiblePosts = f.board_type ? posts : posts.filter(p => p.board_type !== 'notice');
     const listEl = document.getElementById('posts-list');
     if (!listEl) return;
 
-    if (!posts.length) {
+    if (!visiblePosts.length) {
       listEl.innerHTML = `<div class="col-span-full py-14 text-center text-slate-400 text-sm">등록된 게시글이 없습니다.</div>`;
     } else {
-      listEl.innerHTML = posts.map(p => {
+      listEl.innerHTML = visiblePosts.map(p => {
         const bInfo = BOARD_LABELS[p.board_type] || BOARD_LABELS.free;
         const thumb = p.images && p.images.length > 0 ? p.images[0] : '';
         return `
