@@ -1,24 +1,37 @@
 const db = require('../db');
 
-function createNotification(io, { userId, type, message, link = '' }) {
-  if (!userId || !message) return null;
-  try {
-    const info = db.prepare(`
-      INSERT INTO notifications (user_id, type, message, link)
-      VALUES (?, ?, ?, ?)
-    `).run(userId, type || 'system', message, link);
+let ioInstance = null;
 
-    const notification = db.prepare('SELECT * FROM notifications WHERE id = ?').get(info.lastInsertRowid);
-    if (io && notification) {
-      io.to(`user_${userId}`).emit('notification:new', notification);
-    }
-    return notification;
-  } catch (err) {
-    console.error('Notification error:', err);
-    return null;
+function setIO(io) {
+  ioInstance = io;
+}
+
+function getIO() {
+  return ioInstance;
+}
+
+function createNotification({ userId, type = 'system', message, link = '/' }) {
+  if (!userId || !message) return null;
+  const info = db
+    .prepare(
+      `INSERT INTO notifications (user_id, type, message, link)
+       VALUES (?, ?, ?, ?)`
+    )
+    .run(userId, type, message, link);
+
+  const notification = db
+    .prepare('SELECT id, user_id, type, message, link, is_read, created_at FROM notifications WHERE id = ?')
+    .get(info.lastInsertRowid);
+
+  if (ioInstance && notification) {
+    ioInstance.to(`user:${userId}`).emit('notification:new', notification);
   }
+
+  return notification;
 }
 
 module.exports = {
-  createNotification
+  setIO,
+  getIO,
+  createNotification,
 };

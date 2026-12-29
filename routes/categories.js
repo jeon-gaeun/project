@@ -3,12 +3,10 @@ const db = require('../db');
 
 const router = express.Router();
 
-router.get('/', (req, res) => {
-  const categories = db.prepare(`
-    SELECT c.*, (SELECT COUNT(*) FROM posts WHERE category_id = c.id) as post_count
-    FROM categories c
-    ORDER BY c.sort_order ASC, c.id ASC
-  `).all();
+router.get('/', (_req, res) => {
+  const categories = db
+    .prepare('SELECT id, name, slug, description, icon, sort_order FROM categories ORDER BY sort_order ASC, id ASC')
+    .all();
   res.json({ categories });
 });
 
