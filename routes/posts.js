@@ -29,6 +29,16 @@ function parseImages(jsonStr) {
   }
 }
 
+function resolveCategoryId(rawCategoryId, fallbackId = null) {
+  if (rawCategoryId) {
+    const parsed = parseInt(rawCategoryId, 10);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  if (fallbackId) return fallbackId;
+  const firstCat = db.prepare('SELECT id FROM categories ORDER BY sort_order ASC, id ASC LIMIT 1').get();
+  return firstCat ? firstCat.id : null;
+}
+
 router.get('/', (req, res) => {
   try {
     const {
@@ -199,7 +209,7 @@ router.post('/', requireAuth, (req, res) => {
         return res.status(400).json({ error: '사진·작품 갤러리에는 최소 1장의 이미지가 필요합니다.' });
       }
 
-      const catId = category_id ? parseInt(category_id, 10) : null;
+      const catId = resolveCategoryId(category_id);
       const isPinned = board_type === 'notice' ? 1 : 0;
 
       const info = db.prepare(`
@@ -272,7 +282,7 @@ router.put('/:id', requireAuth, (req, res) => {
       const removedImages = oldImages.filter(u => !keptImages.includes(u));
       deleteUploadedFiles(removedImages);
 
-      const catId = category_id !== undefined ? (category_id ? parseInt(category_id, 10) : null) : post.category_id;
+      const catId = resolveCategoryId(category_id, post.category_id);
       const isPinned = nextBoardType === 'notice' ? 1 : 0;
 
       db.prepare(`

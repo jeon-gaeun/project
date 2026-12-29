@@ -898,7 +898,6 @@ function openPostModal(editPost = null, options = {}) {
   if (editPost) {
     titleEl.textContent = isNoticeMode ? '📢 공지사항 수정' : '게시글 수정';
     form.post_id.value = editPost.id;
-    form.is_notice_mode.value = isNoticeMode ? '1' : '';
     if (!isNoticeMode) {
       form.board_type.value = editPost.board_type;
     }
@@ -910,12 +909,11 @@ function openPostModal(editPost = null, options = {}) {
     titleEl.textContent = isNoticeMode ? '📢 공지사항 등록' : '새 게시글 작성';
     form.reset();
     form.post_id.value = '';
-    form.is_notice_mode.value = isNoticeMode ? '1' : '';
     form.board_type.value = 'free';
   }
 
-  boardField.classList.toggle('hidden', isNoticeMode);
-  categoryField.classList.toggle('hidden', isNoticeMode);
+  if (boardField) boardField.classList.toggle('hidden', isNoticeMode);
+  if (categoryField) categoryField.classList.toggle('hidden', isNoticeMode);
   if (isNoticeMode) {
     form.category_id.value = '';
   }
