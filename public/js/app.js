@@ -407,7 +407,7 @@ async function renderBoardPage() {
             + 새 글 쓰기
           </button>
           <button id="open-notice-btn" type="button" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow ${state.user && state.user.role === 'admin' ? '' : 'hidden'}">
-            📢 공지사항 등록
+            공지사항 등록
           </button>
         </div>
       </div>
@@ -1002,7 +1002,7 @@ function openPostModal(editPost = null, options = {}) {
   document.getElementById('post-images-input').value = '';
 
   if (editPost) {
-    titleEl.textContent = isNoticeMode ? '📢 공지사항 수정' : '게시글 수정';
+    titleEl.textContent = isNoticeMode ? '공지사항 수정' : '게시글 수정';
     form.post_id.value = editPost.id;
     if (!isNoticeMode) {
       form.board_type.value = editPost.board_type;
@@ -1012,7 +1012,7 @@ function openPostModal(editPost = null, options = {}) {
     form.content.value = editPost.content;
     state.postFormImages.existing = [...(editPost.images || [])];
   } else {
-    titleEl.textContent = isNoticeMode ? '📢 공지사항 등록' : '새 게시글 작성';
+    titleEl.textContent = isNoticeMode ? '공지사항 등록' : '새 게시글 작성';
     form.reset();
     form.post_id.value = '';
     form.board_type.value = 'free';
