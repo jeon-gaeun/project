@@ -158,6 +158,12 @@ html.dark .chat-room-item.bg-indigo-50\/70 p {
   color: #4338ca !important;
 }
 
+html.dark .chat-room-item.bg-indigo-50\/70:hover .font-semibold,
+html.dark .chat-room-item.bg-indigo-50\/70:hover p,
+html.dark .chat-room-item.bg-indigo-50\/70:hover span {
+  color: #eef2ff !important;
+}
+
 /* 다크 모드: 취미 카테고리 배지 & 오픈 채팅방 입장 버튼 */
 html.dark .bg-indigo-50 {
   background-color: rgba(99, 102, 241, 0.18) !important;
