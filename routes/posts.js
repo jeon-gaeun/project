@@ -53,8 +53,6 @@ router.get('/', (req, res) => {
     if (board_type && ['notice', 'free', 'gallery', 'qna'].includes(board_type)) {
       whereClauses.push('p.board_type = ?');
       params.push(board_type);
-    } else if (req.query.exclude_notice === '1') {
-      whereClauses.push("p.board_type != 'notice'");
     }
     if (search.trim()) {
       whereClauses.push('(p.title LIKE ? OR p.content LIKE ? OR u.nickname LIKE ?)');

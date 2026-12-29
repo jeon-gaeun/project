@@ -386,19 +386,6 @@ async function renderBoardPage() {
       <!-- 취미 카테고리 필터 -->
       <div class="flex flex-wrap gap-2">${categoryPills}</div>
 
-      <!-- 공지사항 칸 -->
-      <div id="notice-section" class="bg-white rounded-2xl border border-slate-200 p-4">
-        <div class="flex items-center justify-between mb-2">
-          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-            <span>📢</span>
-            <span>공지사항</span>
-          </h2>
-        </div>
-        <div id="notice-list" class="divide-y divide-slate-100 text-sm">
-          <div class="py-2 text-xs text-slate-400">불러오는 중...</div>
-        </div>
-      </div>
-
       <!-- 게시판 탭 + 검색/정렬 -->
       <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
         <div class="flex items-center justify-between border-b border-slate-100 overflow-x-auto">
@@ -459,34 +446,7 @@ async function renderBoardPage() {
     loadPosts();
   });
 
-  await Promise.all([loadNotices(), loadPosts()]);
-}
-
-async function loadNotices() {
-  const noticeEl = document.getElementById('notice-list');
-  if (!noticeEl) return;
-  try {
-    const { posts } = await api('/api/posts?board_type=notice&page=1');
-    if (!posts.length) {
-      noticeEl.innerHTML = `<div class="py-2 text-xs text-slate-400">등록된 공지사항이 없습니다.</div>`;
-      return;
-    }
-    noticeEl.innerHTML = posts.slice(0, 5).map(n => `
-      <div class="notice-item py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 px-2 -mx-2 rounded-lg transition" data-id="${n.id}">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="px-2 py-0.5 text-[11px] font-bold rounded bg-rose-600 text-white shrink-0">공지</span>
-          <span class="font-semibold text-slate-800 truncate">${escapeHtml(n.title)}</span>
-        </div>
-        <span class="text-xs text-slate-400 shrink-0">${formatDate(n.created_at)}</span>
-      </div>
-    `).join('');
-
-    noticeEl.querySelectorAll('.notice-item').forEach(el => {
-      el.addEventListener('click', () => navigate(`/posts/${el.dataset.id}`));
-    });
-  } catch (err) {
-    noticeEl.innerHTML = `<div class="py-2 text-xs text-rose-500">공지사항을 불러오지 못했습니다.</div>`;
-  }
+  await loadPosts();
 }
 
 async function loadPosts() {
@@ -496,11 +456,7 @@ async function loadPosts() {
     sort: f.sort
   });
   if (f.category_id) params.set('category_id', f.category_id);
-  if (f.board_type) {
-    params.set('board_type', f.board_type);
-  } else {
-    params.set('exclude_notice', '1');
-  }
+  if (f.board_type) params.set('board_type', f.board_type);
   if (f.search) params.set('search', f.search);
 
   try {
