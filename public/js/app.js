@@ -730,9 +730,9 @@ async function renderPostDetailPage(postId) {
           </div>
 
           ${post.images && post.images.length ? `
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div id="post-images-carousel" class="flex gap-3 overflow-x-auto pb-2 select-none cursor-grab">
               ${post.images.map(img => `
-                <img src="${escapeHtml(img)}" alt="첨부 이미지" class="post-detail-img w-full aspect-square object-cover rounded-xl border border-slate-200 cursor-zoom-in hover:opacity-95" />
+                <img src="${escapeHtml(img)}" alt="첨부 이미지" draggable="false" class="post-detail-img w-44 h-44 sm:w-48 sm:h-48 shrink-0 object-cover rounded-xl border border-slate-200 cursor-zoom-in hover:opacity-95" />
               `).join('')}
             </div>
           ` : ''}
@@ -775,8 +775,50 @@ async function renderPostDetailPage(postId) {
 
     document.getElementById('back-to-board').addEventListener('click', () => navigate('/'));
 
+    let didDragImages = false;
+    const imgCarousel = document.getElementById('post-images-carousel');
+    if (imgCarousel) {
+      let isDown = false;
+      let startX = 0;
+      let scrollLeftStart = 0;
+
+      imgCarousel.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          imgCarousel.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
+
+      imgCarousel.addEventListener('mousedown', (e) => {
+        isDown = true;
+        didDragImages = false;
+        startX = e.pageX - imgCarousel.offsetLeft;
+        scrollLeftStart = imgCarousel.scrollLeft;
+        imgCarousel.classList.add('cursor-grabbing');
+      });
+
+      const stopDrag = () => {
+        isDown = false;
+        imgCarousel.classList.remove('cursor-grabbing');
+      };
+      imgCarousel.addEventListener('mouseup', stopDrag);
+      imgCarousel.addEventListener('mouseleave', stopDrag);
+
+      imgCarousel.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        const x = e.pageX - imgCarousel.offsetLeft;
+        const walk = x - startX;
+        if (Math.abs(walk) > 5) didDragImages = true;
+        imgCarousel.scrollLeft = scrollLeftStart - walk;
+      });
+    }
+
     app.querySelectorAll('.post-detail-img').forEach(img => {
       img.addEventListener('click', () => {
+        if (didDragImages) {
+          didDragImages = false;
+          return;
+        }
         document.getElementById('lightbox-img').src = img.src;
         openModal('lightbox-modal');
       });
@@ -1045,6 +1087,14 @@ async function renderChatPage() {
   if (targetRoomId) {
     state.chat.activeRoomId = targetRoomId;
     state.chat.mobileShowChat = true;
+  }
+
+  if (document.getElementById('chat-rooms-list')) {
+    await loadChatRooms(false);
+    if (targetRoomId) {
+      await selectChatRoom(targetRoomId);
+    }
+    return;
   }
 
   app.innerHTML = `
