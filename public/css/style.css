@@ -148,3 +148,44 @@ html.dark #open-write-btn {
 html.dark #open-write-btn:hover {
   background-color: #eef2ff !important;
 }
+
+/* 다크 모드: 선택된 채팅방 (밝은 강조 배경 유지 + 어두운 텍스트) */
+html.dark .chat-room-item.bg-indigo-50\/70 .font-semibold {
+  color: #1e1b4b !important;
+}
+
+html.dark .chat-room-item.bg-indigo-50\/70 p {
+  color: #4338ca !important;
+}
+
+/* 다크 모드: 취미 카테고리 배지 & 오픈 채팅방 입장 버튼 */
+html.dark .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.18) !important;
+  color: #a5b4fc !important;
+}
+
+html.dark .hover\:bg-indigo-100:hover {
+  background-color: rgba(99, 102, 241, 0.3) !important;
+}
+
+/* 다크 모드: Q&A 채택 답변 박스 */
+html.dark .bg-emerald-50\/70 {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+/* 다크 모드: 좋아요 & 북마크 활성 버튼 */
+html.dark #like-post-btn.bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+  border-color: rgba(244, 63, 94, 0.38) !important;
+  color: #fda4af !important;
+}
+
+html.dark #bookmark-post-btn.bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.18) !important;
+  border-color: rgba(245, 158, 11, 0.38) !important;
+  color: #fcd34d !important;
+}

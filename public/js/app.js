@@ -782,16 +782,37 @@ async function renderPostDetailPage(postId) {
       });
     }
 
-    document.getElementById('like-post-btn').addEventListener('click', async () => {
+    const likeBtn = document.getElementById('like-post-btn');
+    likeBtn.addEventListener('click', async () => {
       if (!state.user) return openAuthModal('login');
-      const res = await api(`/api/posts/${post.id}/like`, { method: 'POST' });
-      renderPostDetailPage(post.id);
+      try {
+        const res = await api(`/api/posts/${post.id}/like`, { method: 'POST' });
+        likeBtn.className = `px-4 py-2 rounded-xl text-sm font-semibold border transition ${
+          res.liked
+            ? 'bg-rose-50 border-rose-200 text-rose-600'
+            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+        }`;
+        const countEl = document.getElementById('like-count');
+        if (countEl) countEl.textContent = res.like_count;
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     });
 
-    document.getElementById('bookmark-post-btn').addEventListener('click', async () => {
+    const bookmarkBtn = document.getElementById('bookmark-post-btn');
+    bookmarkBtn.addEventListener('click', async () => {
       if (!state.user) return openAuthModal('login');
-      await api(`/api/posts/${post.id}/bookmark`, { method: 'POST' });
-      renderPostDetailPage(post.id);
+      try {
+        const res = await api(`/api/posts/${post.id}/bookmark`, { method: 'POST' });
+        bookmarkBtn.className = `px-4 py-2 rounded-xl text-sm font-semibold border transition ${
+          res.bookmarked
+            ? 'bg-amber-50 border-amber-200 text-amber-700'
+            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+        }`;
+        bookmarkBtn.innerHTML = `🔖 ${res.bookmarked ? '북마크됨' : '북마크'}`;
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     });
 
     const reportPostBtn = document.getElementById('report-post-btn');

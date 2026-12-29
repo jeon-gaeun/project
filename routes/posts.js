@@ -325,10 +325,10 @@ router.post('/:id/like', requireAuth, (req, res) => {
   const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
   if (!post) return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
 
-  const existing = db.prepare('SELECT id FROM post_likes WHERE post_id = ? AND user_id = ?').get(postId, req.user.id);
+  const existing = db.prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?').get(postId, req.user.id);
   let liked = false;
   if (existing) {
-    db.prepare('DELETE FROM post_likes WHERE id = ?').run(existing.id);
+    db.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?').run(postId, req.user.id);
   } else {
     db.prepare('INSERT INTO post_likes (post_id, user_id) VALUES (?, ?)').run(postId, req.user.id);
     liked = true;
@@ -352,10 +352,10 @@ router.post('/:id/bookmark', requireAuth, (req, res) => {
   const post = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
   if (!post) return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
 
-  const existing = db.prepare('SELECT id FROM bookmarks WHERE post_id = ? AND user_id = ?').get(postId, req.user.id);
+  const existing = db.prepare('SELECT 1 FROM bookmarks WHERE post_id = ? AND user_id = ?').get(postId, req.user.id);
   let bookmarked = false;
   if (existing) {
-    db.prepare('DELETE FROM bookmarks WHERE id = ?').run(existing.id);
+    db.prepare('DELETE FROM bookmarks WHERE post_id = ? AND user_id = ?').run(postId, req.user.id);
   } else {
     db.prepare('INSERT INTO bookmarks (post_id, user_id) VALUES (?, ?)').run(postId, req.user.id);
     bookmarked = true;
