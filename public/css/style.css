@@ -190,49 +190,26 @@ html.dark #bookmark-post-btn.bg-amber-50 {
   color: #fcd34d !important;
 }
 
-/* 다크 모드: 공지 배지 (소프트 코랄) */
-html.dark .bg-rose-600:not(#open-notice-btn) {
-  background-color: rgba(244, 63, 94, 0.22) !important;
-  color: #fda4af !important;
-  border: 1px solid rgba(244, 63, 94, 0.4) !important;
-}
-
-/* 다크 모드: 공지사항 등록 버튼 (딥 크림슨) */
-html.dark #open-notice-btn {
-  background-color: #9f1239 !important;
-  color: #ffe4e6 !important;
-}
-
-html.dark #open-notice-btn:hover {
-  background-color: #881337 !important;
-}
-
-/* 다크 모드: 채택 취소 버튼 (소프트 로즈) */
-html.dark .accept-comment-btn.bg-slate-200 {
+/* 다크 모드: 공지사항 배지 (1번: 다크 로즈) */
+html.dark .bg-rose-100.text-rose-700 {
   background-color: rgba(244, 63, 94, 0.18) !important;
   color: #fda4af !important;
+}
+
+/* 다크 모드: 채택 취소 버튼 (3번: 다크 로즈) */
+html.dark .accept-comment-btn.bg-slate-200 {
+  background-color: rgba(244, 63, 94, 0.16) !important;
   border: 1px solid rgba(244, 63, 94, 0.35) !important;
+  color: #fda4af !important;
 }
 
-/* 다크 모드: 관리자 신고 반려 버튼 (에메랄드 톤) */
-html.dark .resolve-report-btn.bg-slate-200 {
-  background-color: rgba(16, 185, 129, 0.22) !important;
-  color: #6ee7b7 !important;
-  border: 1px solid rgba(16, 185, 129, 0.45) !important;
-}
-
-/* 다크 모드: 상단 관리자 버튼 & 관리자 배지 */
+/* 다크 모드: 상단 관리자 버튼 (밝은 보라색) */
 html.dark #nav-admin,
 html.dark #mobile-nav-admin {
-  color: #fbbf24 !important;
+  color: #c084fc !important;
 }
 
 html.dark #nav-admin:hover,
 html.dark #mobile-nav-admin:hover {
-  background-color: rgba(245, 158, 11, 0.14) !important;
-}
-
-html.dark .bg-amber-100 {
-  background-color: rgba(245, 158, 11, 0.18) !important;
-  color: #fcd34d !important;
+  background-color: rgba(192, 132, 252, 0.14) !important;
 }
