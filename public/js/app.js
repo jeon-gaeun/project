@@ -360,6 +360,17 @@ async function renderRoute() {
 /* ================= 1. Community Board Page ================= */
 async function renderBoardPage() {
   const app = document.getElementById('app');
+  const existingPostsList = document.getElementById('posts-list');
+  const existingNoticeBtn = document.getElementById('open-notice-btn');
+
+  if (existingPostsList) {
+    if (existingNoticeBtn) {
+      existingNoticeBtn.classList.toggle('hidden', !(state.user && state.user.role === 'admin'));
+    }
+    await Promise.all([loadNotices(), loadPosts()]);
+    return;
+  }
+
   const f = state.filters;
 
   const categoryPills = [
@@ -395,11 +406,9 @@ async function renderBoardPage() {
           <button id="open-write-btn" type="button" class="px-5 py-2.5 bg-white text-indigo-700 font-bold text-sm rounded-xl shadow hover:bg-indigo-50">
             + 새 글 쓰기
           </button>
-          ${state.user && state.user.role === 'admin' ? `
-            <button id="open-notice-btn" type="button" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow">
-              📢 공지사항 등록
-            </button>
-          ` : ''}
+          <button id="open-notice-btn" type="button" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow ${state.user && state.user.role === 'admin' ? '' : 'hidden'}">
+            📢 공지사항 등록
+          </button>
         </div>
       </div>
 
@@ -407,10 +416,8 @@ async function renderBoardPage() {
       <div class="flex flex-wrap gap-2">${categoryPills}</div>
 
       <!-- 공지사항 칸 -->
-      <div id="notice-section" class="bg-white rounded-xl border border-slate-200 px-4 py-1.5">
-        <div id="notice-list" class="divide-y divide-slate-100 text-sm">
-          <div class="py-1.5 text-xs text-slate-400">불러오는 중...</div>
-        </div>
+      <div id="notice-section" class="hidden bg-white rounded-xl border border-slate-200 px-4 py-1.5">
+        <div id="notice-list" class="divide-y divide-slate-100 text-sm"></div>
       </div>
 
       <!-- 게시판 탭 + 검색/정렬 -->
@@ -430,9 +437,7 @@ async function renderBoardPage() {
           </select>
         </div>
 
-        <div id="posts-list" class="grid grid-cols-1 gap-3 pt-2 min-h-[320px] content-start">
-          <div class="col-span-full py-12 text-center text-slate-400 text-sm">불러오는 중...</div>
-        </div>
+        <div id="posts-list" class="grid grid-cols-1 gap-3 pt-2 min-h-[60vh] content-start"></div>
 
         <div id="posts-pagination" class="flex justify-center gap-1.5 pt-4"></div>
       </div>
@@ -632,7 +637,6 @@ async function loadPosts() {
 /* ================= 2. Post Detail Page ================= */
 async function renderPostDetailPage(postId) {
   const app = document.getElementById('app');
-  app.innerHTML = `<div class="py-16 text-center text-slate-400 text-sm">게시글을 불러오는 중...</div>`;
 
   try {
     const { post, comments } = await api(`/api/posts/${postId}`);
@@ -728,7 +732,7 @@ async function renderPostDetailPage(postId) {
           ${post.images && post.images.length ? `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               ${post.images.map(img => `
-                <img src="${escapeHtml(img)}" alt="첨부 이미지" class="post-detail-img w-full max-h-96 object-cover rounded-xl border border-slate-200 cursor-zoom-in hover:opacity-95" />
+                <img src="${escapeHtml(img)}" alt="첨부 이미지" class="post-detail-img w-full aspect-square object-cover rounded-xl border border-slate-200 cursor-zoom-in hover:opacity-95" />
               `).join('')}
             </div>
           ` : ''}
@@ -1363,7 +1367,6 @@ function scrollChatToBottom() {
 /* ================= User Public Profile Page ================= */
 async function renderUserProfilePage(userId) {
   const app = document.getElementById('app');
-  app.innerHTML = `<div class="py-12 text-center text-slate-400 text-sm">프로필을 불러오는 중...</div>`;
 
   try {
     const { user, posts } = await api(`/api/auth/users/${userId}`);
