@@ -1791,34 +1791,27 @@ function bindGlobalEvents() {
   // Theme Toggle
   const themeBtn = document.getElementById('theme-toggle-btn');
   if (themeBtn) {
-    themeBtn.addEventListener('click', toggleTheme);
+    themeBtn.addEventListener('click', () => {
+      const nextDark = !document.documentElement.classList.contains('dark');
+      applyTheme(nextDark);
+    });
   }
 }
 
-function updateThemeIcons(isDark) {
+function applyTheme(isDark) {
+  document.documentElement.classList.toggle('dark', isDark);
+  localStorage.setItem('theme', isDark ? 'dark' : 'light');
   const sunIcon = document.getElementById('theme-icon-sun');
   const moonIcon = document.getElementById('theme-icon-moon');
-  if (!sunIcon || !moonIcon) return;
-  if (isDark) {
-    sunIcon.classList.add('hidden');
-    moonIcon.classList.remove('hidden');
-  } else {
-    sunIcon.classList.remove('hidden');
-    moonIcon.classList.add('hidden');
+  if (sunIcon && moonIcon) {
+    sunIcon.classList.toggle('hidden', isDark);
+    moonIcon.classList.toggle('hidden', !isDark);
   }
 }
 
 function initTheme() {
   const isDark = localStorage.getItem('theme') === 'dark';
-  document.documentElement.classList.toggle('dark', isDark);
-  updateThemeIcons(isDark);
-}
-
-function toggleTheme() {
-  const isDark = !document.documentElement.classList.contains('dark');
-  document.documentElement.classList.toggle('dark', isDark);
-  localStorage.setItem('theme', isDark ? 'dark' : 'light');
-  updateThemeIcons(isDark);
+  applyTheme(isDark);
 }
 
 (async function init() {
