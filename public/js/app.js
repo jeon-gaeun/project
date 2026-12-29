@@ -1423,11 +1423,25 @@ async function renderMyPage() {
   const profileForm = document.getElementById('mypage-profile-form');
   if (profileForm) {
     let removeAvatar = false;
+    const avatarInput = document.getElementById('mp-avatar-input');
+    const avatarPreview = document.getElementById('mp-avatar-preview');
     const removeBtn = document.getElementById('mp-remove-avatar-btn');
+
+    if (avatarInput && avatarPreview) {
+      avatarInput.addEventListener('change', () => {
+        const file = avatarInput.files && avatarInput.files[0];
+        if (!file) return;
+        removeAvatar = false;
+        const previewUrl = URL.createObjectURL(file);
+        avatarPreview.innerHTML = renderAvatar(previewUrl, state.user.nickname, 'w-16 h-16 text-xl');
+      });
+    }
+
     if (removeBtn) {
       removeBtn.addEventListener('click', () => {
         removeAvatar = true;
-        document.getElementById('mp-avatar-preview').innerHTML = renderAvatar('', state.user.nickname, 'w-16 h-16 text-xl');
+        if (avatarInput) avatarInput.value = '';
+        avatarPreview.innerHTML = renderAvatar('', state.user.nickname, 'w-16 h-16 text-xl');
         removeBtn.classList.add('hidden');
       });
     }
