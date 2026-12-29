@@ -76,20 +76,23 @@ router.post('/reports/:id/resolve', (req, res) => {
 
   if (action === 'delete_target') {
     if (report.target_type === 'post') {
-      const post = db.prepare('SELECT id FROM posts WHERE id = ?').get(report.target_id);
+      const post = db.prepare('SELECT id, images FROM posts WHERE id = ?').get(report.target_id);
       if (post) {
-        db.archivePostBeforeDelete(report.target_id, req.user.id, `신고 처리 삭제 (${report.reason})`);
+        try {
+          deleteUploadedFiles(JSON.parse(post.images || '[]'));
+        } catch {}
         db.prepare('DELETE FROM posts WHERE id = ?').run(report.target_id);
       }
+      db.prepare('DELETE FROM deleted_posts WHERE original_post_id = ?').run(report.target_id);
     } else if (report.target_type === 'comment') {
       db.prepare('UPDATE posts SET accepted_comment_id = NULL WHERE accepted_comment_id = ?').run(report.target_id);
       db.prepare('DELETE FROM comments WHERE id = ?').run(report.target_id);
     }
 
-    db.prepare(`
-      UPDATE reports SET status = 'resolved', action_taken = '대상 삭제', resolved_by = ?, resolved_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(req.user.id, reportId);
+    db.prepare('DELETE FROM reports WHERE target_type = ? AND target_id = ?').run(
+      report.target_type,
+      report.target_id
+    );
     return res.json({ ok: true });
   }
 
