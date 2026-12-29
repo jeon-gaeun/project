@@ -171,6 +171,17 @@ function initDb() {
 }
 
 function runSafeMigrations() {
+  const reportCols = db.prepare("PRAGMA table_info(reports)").all().map(c => c.name);
+  if (!reportCols.includes('action_taken')) {
+    db.exec("ALTER TABLE reports ADD COLUMN action_taken TEXT DEFAULT ''");
+  }
+  if (!reportCols.includes('resolved_by')) {
+    db.exec("ALTER TABLE reports ADD COLUMN resolved_by INTEGER DEFAULT NULL");
+  }
+  if (!reportCols.includes('resolved_at')) {
+    db.exec("ALTER TABLE reports ADD COLUMN resolved_at DATETIME DEFAULT NULL");
+  }
+
   const userCols = db.prepare("PRAGMA table_info(users)").all().map(c => c.name);
   if (!userCols.includes('favorite_hobbies')) {
     db.exec("ALTER TABLE users ADD COLUMN favorite_hobbies TEXT DEFAULT ''");
