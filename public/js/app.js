@@ -1577,6 +1577,16 @@ function openReportModal(targetType, targetId, label) {
 
 /* ================= Global Event Listeners ================= */
 function bindGlobalEvents() {
+  const themeToggleBtn = document.getElementById('theme-toggle-btn');
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      try {
+        localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      } catch (e) {}
+    });
+  }
+
   document.addEventListener('click', (e) => {
     const link = e.target.closest('a[data-link]');
     if (link) {
@@ -1787,35 +1797,9 @@ function bindGlobalEvents() {
       showToast(err.message, 'error');
     }
   });
-
-  // Theme Toggle
-  const themeBtn = document.getElementById('theme-toggle-btn');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const nextDark = !document.documentElement.classList.contains('dark');
-      applyTheme(nextDark);
-    });
-  }
-}
-
-function applyTheme(isDark) {
-  document.documentElement.classList.toggle('dark', isDark);
-  localStorage.setItem('theme', isDark ? 'dark' : 'light');
-  const sunIcon = document.getElementById('theme-icon-sun');
-  const moonIcon = document.getElementById('theme-icon-moon');
-  if (sunIcon && moonIcon) {
-    sunIcon.classList.toggle('hidden', isDark);
-    moonIcon.classList.toggle('hidden', !isDark);
-  }
-}
-
-function initTheme() {
-  const isDark = localStorage.getItem('theme') === 'dark';
-  applyTheme(isDark);
 }
 
 (async function init() {
-  initTheme();
   bindGlobalEvents();
   await loadSession();
   await renderRoute();

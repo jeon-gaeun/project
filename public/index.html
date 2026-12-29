@@ -6,9 +6,13 @@
   <title>project - 다중 취미 종합 커뮤니티</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    if (localStorage.getItem('theme') === 'dark') {
-      document.documentElement.classList.add('dark');
-    }
+    (function () {
+      try {
+        if (localStorage.getItem('theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
   </script>
   <script src="/socket.io/socket.io.js"></script>
   <link rel="stylesheet" href="/css/style.css" />
@@ -30,14 +34,16 @@
       </div>
 
       <div class="flex items-center gap-3">
-        <!-- 다크모드/라이트모드 전환 버튼 -->
-        <button id="theme-toggle-btn" type="button" class="w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-600 transition-colors" title="테마 전환" aria-label="테마 전환">
-          <svg id="theme-icon-sun" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+        <!-- 다크/라이트 모드 전환 버튼 -->
+        <button id="theme-toggle-btn" type="button" class="w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-600 transition-colors shrink-0" title="테마 전환" aria-label="다크모드 전환">
+          <!-- 라이트 모드일 때 표시되는 해 아이콘 -->
+          <svg id="icon-sun" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
             <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
           </svg>
-          <svg id="theme-icon-moon" class="w-5 h-5 shrink-0 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path>
+          <!-- 다크 모드일 때 표시되는 달 아이콘 -->
+          <svg id="icon-moon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"></path>
           </svg>
         </button>
 
