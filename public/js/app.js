@@ -399,7 +399,7 @@ async function renderBoardPage() {
       <!-- 히어로 / 소개 배너 -->
       <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-2xl p-6 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
         <div>
-          <h1 class="text-2xl font-extrabold tracking-tight">project 커뮤니티</h1>
+          <h1 class="text-2xl font-extrabold tracking-tight">chu me 커뮤니티</h1>
           <p class="text-indigo-100 text-sm mt-1">사진, 캠핑, 요리, 독서 등 다양한 취미를 함께 나누고 소통해보세요.</p>
         </div>
         <div class="flex flex-col gap-2 shrink-0 self-start sm:self-auto">
