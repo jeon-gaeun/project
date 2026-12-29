@@ -231,8 +231,8 @@ function seedData() {
     `).run(
       admin.id,
       catId1,
-      '[공지] chu me 다중 취미 커뮤니티에 오신 것을 환영합니다!',
-      '안녕하세요! 다양한 취미를 함께 나누는 커뮤니티 chu me입니다.\n\n자유게시판, 사진·작품 갤러리, Q&A 게시판과 실시간 채팅 기능을 자유롭게 이용해보세요.\n서로를 존중하는 즐거운 커뮤니티 문화를 만들어가요!'
+      '[공지] #chu_me 다중 취미 커뮤니티에 오신 것을 환영합니다!',
+      '안녕하세요! 다양한 취미를 함께 나누는 커뮤니티 #chu_me입니다.\n\n자유게시판, 사진·작품 갤러리, Q&A 게시판과 실시간 채팅 기능을 자유롭게 이용해보세요.\n서로를 존중하는 즐거운 커뮤니티 문화를 만들어가요!'
     );
 
     db.prepare(`
@@ -268,7 +268,7 @@ function seedData() {
     db.prepare('INSERT INTO chat_messages (room_id, user_id, content) VALUES (?, ?, ?)').run(
       roomId,
       admin.id,
-      'chu me 전체 취미 수다방에 오신 것을 환영합니다!'
+      '#chu_me 전체 취미 수다방에 오신 것을 환영합니다!'
     );
   }
 }
