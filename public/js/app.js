@@ -552,10 +552,13 @@ async function loadPosts() {
               </div>
 
               <div class="flex items-center justify-between text-xs text-slate-500 pt-1">
-                <button type="button" class="author-trigger flex items-center gap-1.5 hover:text-indigo-600 font-medium min-w-0" data-user-id="${p.user_id}" data-nickname="${escapeHtml(p.author_nickname)}" data-avatar="${escapeHtml(p.author_avatar || '')}">
-                  ${renderAvatar(p.author_avatar, p.author_nickname, 'w-5 h-5 text-[10px]')}
-                  <span class="truncate">${escapeHtml(p.author_nickname)}</span>
-                </button>
+                <div class="flex items-center gap-2 min-w-0">
+                  <button type="button" class="author-trigger flex items-center gap-1.5 hover:text-indigo-600 font-medium min-w-0" data-user-id="${p.user_id}" data-nickname="${escapeHtml(p.author_nickname)}" data-avatar="${escapeHtml(p.author_avatar || '')}">
+                    ${renderAvatar(p.author_avatar, p.author_nickname, 'w-5 h-5 text-[10px]')}
+                    <span class="truncate">${escapeHtml(p.author_nickname)}</span>
+                  </button>
+                  <span class="text-[11px] text-slate-400 shrink-0">${formatDate(p.created_at)}</span>
+                </div>
                 <div class="flex items-center gap-2.5 shrink-0">
                   <span>❤️ ${p.like_count}</span>
                   <span>💬 ${p.comment_count}</span>
