@@ -102,6 +102,23 @@
     document.getElementById(id).classList.add('hidden');
   }
 
+  // --- 테마 전환 ---
+  function applyTheme(theme) {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const sunIcon = document.getElementById('theme-icon-sun');
+    const moonIcon = document.getElementById('theme-icon-moon');
+    if (sunIcon && moonIcon) {
+      sunIcon.classList.toggle('hidden', isDark);
+      moonIcon.classList.toggle('hidden', !isDark);
+    }
+  }
+
+  function initTheme() {
+    const saved = localStorage.getItem('theme') || 'light';
+    applyTheme(saved);
+  }
+
   // --- 소켓 연결 ---
   function initSocket() {
     if (state.socket) {
@@ -1818,6 +1835,11 @@
 
     document.getElementById('open-login-btn').addEventListener('click', () => openAuthModal('login'));
     document.getElementById('open-register-btn').addEventListener('click', () => openAuthModal('register'));
+    document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+      const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+      localStorage.setItem('theme', next);
+      applyTheme(next);
+    });
     document.getElementById('tab-login').addEventListener('click', () => openAuthModal('login'));
     document.getElementById('tab-register').addEventListener('click', () => openAuthModal('register'));
 
@@ -2030,6 +2052,7 @@
 
   // --- 초기화 ---
   async function bootstrap() {
+    initTheme();
     bindGlobalEvents();
     try {
       const [meRes, catRes] = await Promise.all([api('/api/auth/me'), api('/api/categories')]);
