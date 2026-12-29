@@ -1,40 +1,68 @@
 const fs = require('fs');
 const path = require('path');
+const multer = require('multer');
 
-const uploadDir = path.join(__dirname, '..', 'uploads');
+const uploadsDir = path.join(__dirname, '..', 'uploads');
 
-function extractPostImageUrls(post) {
-  if (!post) return [];
-  const urls = new Set();
-  if (post.image_url && typeof post.image_url === 'string') {
-    urls.add(post.image_url);
+function ensureUploadsDir() {
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
   }
-  if (post.images) {
-    try {
-      const parsed = JSON.parse(post.images);
-      if (Array.isArray(parsed)) {
-        for (const u of parsed) {
-          if (typeof u === 'string' && u) urls.add(u);
-        }
-      }
-    } catch (_) {}
-  }
-  return Array.from(urls);
 }
+
+ensureUploadsDir();
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    ensureUploadsDir();
+    cb(null, uploadsDir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.png';
+    const safeExt = ['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(ext) ? ext : '.png';
+    const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    cb(null, `${unique}${safeExt}`);
+  }
+});
+
+function imageFileFilter(req, file, cb) {
+  const allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+  if (allowedMimes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('이미지 파일(jpg, png, gif, webp)만 업로드할 수 있습니다.'));
+  }
+}
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 15 * 1024 * 1024 // 15MB
+  },
+  fileFilter: imageFileFilter
+});
 
 function deleteUploadedFiles(urls) {
-  if (!Array.isArray(urls)) return;
-  for (const url of urls) {
-    if (typeof url !== 'string' || !url.startsWith('/uploads/')) continue;
+  if (!urls) return;
+  const list = Array.isArray(urls) ? urls : [urls];
+  for (const url of list) {
+    if (!url || typeof url !== 'string') continue;
+    if (!url.startsWith('/uploads/')) continue;
     const filename = path.basename(url);
-    if (!filename) continue;
-    const filePath = path.join(uploadDir, filename);
-    fs.unlink(filePath, (err) => {
-      if (err && err.code !== 'ENOENT') {
-        console.error('Failed to delete uploaded file:', filePath, err);
+    const filePath = path.join(uploadsDir, filename);
+    if (filePath.startsWith(uploadsDir) && fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch (err) {
+        console.error('Failed to delete upload file:', filePath, err.message);
       }
-    });
+    }
   }
 }
 
-module.exports = { extractPostImageUrls, deleteUploadedFiles };
+module.exports = {
+  uploadsDir,
+  ensureUploadsDir,
+  upload,
+  deleteUploadedFiles
+};

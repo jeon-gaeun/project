@@ -1,64 +1,58 @@
-const path = require('path');
-const http = require('http');
 const express = require('express');
+const http = require('http');
+const path = require('path');
 const session = require('express-session');
 const { Server } = require('socket.io');
 
-const { db, initDatabase } = require('./db');
+const db = require('./db');
 const { attachUser } = require('./middleware/auth');
-const { createNotification } = require('./utils/notifications');
+const { uploadsDir } = require('./utils/uploads');
 
 const authRoutes = require('./routes/auth');
 const categoryRoutes = require('./routes/categories');
 const postRoutes = require('./routes/posts');
 const commentRoutes = require('./routes/comments');
-const notificationRoutes = require('./routes/notifications');
-const reportRoutes = require('./routes/reports');
-const blockRoutes = require('./routes/blocks');
 const chatRoutes = require('./routes/chat');
+const blockRoutes = require('./routes/blocks');
+const reportRoutes = require('./routes/reports');
+const notificationRoutes = require('./routes/notifications');
 const adminRoutes = require('./routes/admin');
-
-// DB 테이블 및 기본 시드 초기화
-initDatabase();
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
 const sessionMiddleware = session({
-  secret: process.env.SESSION_SECRET || 'project-community-secret-key-2026',
+  secret: process.env.SESSION_SECRET || 'project-hobby-community-secret-key',
   resave: false,
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    maxAge: 1000 * 60 * 60 * 24 * 7 // 7일
+    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
   }
 });
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.set('io', io);
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(sessionMiddleware);
 app.use(attachUser);
 
-// 라우터에서 Socket.IO 접근 가능하도록 등록
-app.set('io', io);
-
-// 정적 파일 및 업로드 이미지 서빙
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(uploadsDir));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// API 라우터
+// API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/comments', commentRoutes);
-app.use('/api/notifications', notificationRoutes);
-app.use('/api/reports', reportRoutes);
-app.use('/api/blocks', blockRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/blocks', blockRoutes);
+app.use('/api/reports', reportRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Socket.IO 세션 공유
+// Socket.IO Session Sharing
 io.engine.use(sessionMiddleware);
 
 io.on('connection', (socket) => {
@@ -66,30 +60,29 @@ io.on('connection', (socket) => {
   const userId = req.session && req.session.userId ? req.session.userId : null;
   if (!userId) return;
 
-  const user = db.prepare('SELECT id, nickname, is_banned FROM users WHERE id = ?').get(userId);
-  if (!user || user.is_banned) return;
+  const user = db.prepare('SELECT id, nickname, avatar_url, role, is_suspended FROM users WHERE id = ?').get(userId);
+  if (!user || user.is_suspended) return;
 
-  // 개인 알림 룸 조인
-  socket.join(`user:${user.id}`);
+  socket.user = user;
+  socket.join(`user_${user.id}`);
 
-  // 채팅방 입장
-  socket.on('chat:join', ({ roomId }) => {
-    const rid = Number(roomId);
+  socket.on('chat:join', (roomId) => {
+    const rid = parseInt(roomId, 10);
+    if (!rid) return;
     const isMember = db.prepare('SELECT 1 FROM chat_members WHERE room_id = ? AND user_id = ?').get(rid, user.id);
     if (isMember) {
-      socket.join(`room:${rid}`);
+      socket.join(`room_${rid}`);
     }
   });
 
-  // 채팅방 퇴장 (소켓 룸)
-  socket.on('chat:leave', ({ roomId }) => {
-    socket.leave(`room:${Number(roomId)}`);
+  socket.on('chat:leave', (roomId) => {
+    const rid = parseInt(roomId, 10);
+    if (rid) socket.leave(`room_${rid}`);
   });
 
-  // 실시간 메시지 전송
   socket.on('chat:send', ({ roomId, content }) => {
-    const rid = Number(roomId);
-    const text = typeof content === 'string' ? content.trim() : '';
+    const rid = parseInt(roomId, 10);
+    const text = (content || '').trim();
     if (!rid || !text) return;
 
     const isMember = db.prepare('SELECT 1 FROM chat_members WHERE room_id = ? AND user_id = ?').get(rid, user.id);
@@ -98,52 +91,58 @@ io.on('connection', (socket) => {
     const room = db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(rid);
     if (!room) return;
 
+    const members = db.prepare('SELECT user_id FROM chat_members WHERE room_id = ?').all(rid);
+
+    if (room.type === 'dm') {
+      const other = members.find(m => m.user_id !== user.id);
+      if (other) {
+        const blocked = db.prepare(`
+          SELECT 1 FROM blocks
+          WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)
+        `).get(user.id, other.user_id, other.user_id, user.id);
+        if (blocked) {
+          socket.emit('chat:error', { error: '차단된 사용자와는 대화할 수 없습니다.' });
+          return;
+        }
+      }
+    }
+
     const info = db.prepare(`
-      INSERT INTO chat_messages (room_id, sender_id, content)
-      VALUES (?, ?, ?)
+      INSERT INTO chat_messages (room_id, user_id, content) VALUES (?, ?, ?)
     `).run(rid, user.id, text);
 
-    const saved = db.prepare(`
-      SELECT msg.*, u.nickname AS sender_nickname, u.avatar_url AS sender_avatar_url
-      FROM chat_messages msg
-      JOIN users u ON msg.sender_id = u.id
-      WHERE msg.id = ?
+    db.prepare(`
+      UPDATE chat_members SET last_read_at = CURRENT_TIMESTAMP WHERE room_id = ? AND user_id = ?
+    `).run(rid, user.id);
+
+    const savedMessage = db.prepare(`
+      SELECT m.*, u.nickname as sender_nickname, u.avatar_url as sender_avatar, u.role as sender_role
+      FROM chat_messages m
+      JOIN users u ON m.user_id = u.id
+      WHERE m.id = ?
     `).get(info.lastInsertRowid);
 
-    // 같은 방 참여자들에게 개별 전송 (차단 필터링 적용)
-    const members = db.prepare('SELECT user_id FROM chat_members WHERE room_id = ?').all(rid);
+    io.to(`room_${rid}`).emit('chat:message', savedMessage);
+
     for (const m of members) {
-      const blockedSender = db.prepare(
-        'SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?'
-      ).get(m.user_id, user.id);
-
-      if (blockedSender) continue;
-
-      io.to(`user:${m.user_id}`).emit('chat:message', saved);
-
-      // 본인이 아닌 경우 새 채팅 알림 생성
-      if (m.user_id !== user.id) {
-        const roomLabel = room.type === 'dm' ? '1:1 채팅' : room.name;
-        createNotification(io, {
-          userId: m.user_id,
-          type: 'chat',
-          message: `[${roomLabel}] ${user.nickname}: ${text.slice(0, 30)}`,
-          link: `/chat?room=${rid}`
-        });
-      }
+      io.to(`user_${m.user_id}`).emit('chat:room_activity', {
+        roomId: rid,
+        senderId: user.id,
+        message: savedMessage
+      });
     }
   });
 });
 
-// SPA 클라이언트 라우팅 폴백 (API 외 모든 GET 요청에 index.html 반환)
+// SPA Fallback
 app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
-    return res.status(404).json({ error: 'Not Found' });
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'API 경로를 찾을 수 없습니다.' });
   }
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  console.log(`project server is running on http://localhost:${PORT}`);
+  console.log(`project server running on http://localhost:${PORT}`);
 });
